@@ -1,0 +1,32 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// Explicit two-part MAJOR.MINOR release version (centralized in gradle/libs.versions.toml)
+val resolvedVersionName: String = libs.versions.appVersionName.get()
+
+// Strictly increasing positive integer versionCode:
+// 1) CI/CD BUILD_NUMBER or GITHUB_RUN_NUMBER
+// 2) Local Git commit count (`git rev-list --count HEAD`)
+// 3) Fallback floor (never decreases below minVersionCodeFloor)
+val minVersionCodeFloor = 1
+val resolvedVersionCode: Int = run {
+    val ciNumber = providers.environmentVariable("BUILD_NUMBER")
+        .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
+        .orNull
+        ?.trim()
+        ?.toIntOrNull()
+
+    val gitCommitCount = if (ciNumber == null) {
+        runCatching {
+            val execOut = providers.exec {
+                commandLine("git", "rev-list", "--count", "HEAD")
+                isIgnoreExitValue = true
+            }
+            if (execOut.result.get().exitValue == 0) {
+                execOut.standardOutput.asText.get().trim().toIntOrNull()
+            } else {
