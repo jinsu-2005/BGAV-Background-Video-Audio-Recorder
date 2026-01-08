@@ -30,3 +30,36 @@ val resolvedVersionCode: Int = run {
             if (execOut.result.get().exitValue == 0) {
                 execOut.standardOutput.asText.get().trim().toIntOrNull()
             } else {
+                null
+            }
+        }.getOrNull()
+    } else {
+        null
+    }
+
+    maxOf(minVersionCodeFloor, ciNumber ?: gitCommitCount ?: 1)
+}
+
+android {
+    namespace = "com.evidencerecorder.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.evidencerecorder.app"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
