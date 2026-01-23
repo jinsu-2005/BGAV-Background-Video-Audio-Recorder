@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BGAV Rec</string>
+    <string name="app_full_name">BGAV: Background Video Recorder</string>
+    <string name="app_short_description">Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads.</string>
+
