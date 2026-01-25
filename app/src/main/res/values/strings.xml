@@ -4,3 +4,9 @@
     <string name="app_full_name">BGAV: Background Video Recorder</string>
     <string name="app_short_description">Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads.</string>
 
+    <string name="shortcut_video_short">Record Video</string>
+    <string name="shortcut_video_long">Background Video Recorder</string>
+    <string name="shortcut_audio_short">Record Audio</string>
+    <string name="shortcut_audio_long">Background Audio Recorder</string>
+    <string name="shortcut_files_short">Recordings</string>
+    <string name="shortcut_files_long">Open BGAV Recordings</string>
