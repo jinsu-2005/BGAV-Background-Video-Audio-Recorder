@@ -10,3 +10,9 @@
     <string name="shortcut_audio_long">Background Audio Recorder</string>
     <string name="shortcut_files_short">Recordings</string>
     <string name="shortcut_files_long">Open BGAV Recordings</string>
+
+    <string name="notification_channel_recording_name">BGAV Active Recording</string>
+    <string name="notification_channel_recording_desc">Live timer and quick controls while background audio or video recording is active.</string>
+    <string name="notification_channel_alerts_name">Storage &amp; Thermal Alerts</string>
+    <string name="notification_channel_alerts_desc">Alerts when device storage is low or thermal protection adjusts video.</string>
+</resources>
