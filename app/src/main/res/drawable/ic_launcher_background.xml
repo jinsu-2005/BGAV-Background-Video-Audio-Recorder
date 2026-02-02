@@ -9,3 +9,14 @@
         android:fillColor="#080D18"
         android:pathData="M0,0h108v108h-108z" />
     <!-- Subtle diagonal architectural sheen -->
+    <path
+        android:fillColor="#0E172A"
+        android:pathData="M0,0 L108,0 L108,68 L0,96 Z" />
+    <!-- Precision ambient optical glow ring behind lens -->
+    <path
+        android:fillColor="#13203B"
+        android:pathData="M54,14 A40,40 0 1,0 54,94 A40,40 0 1,0 54,14 Z" />
+    <path
+        android:fillColor="#182848"
+        android:pathData="M54,20 A34,34 0 1,0 54,88 A34,34 0 1,0 54,20 Z" />
+</vector>
