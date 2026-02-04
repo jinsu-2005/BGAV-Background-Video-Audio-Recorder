@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer machined titanium camera lens bezel (safe zone 26..82) -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M54,28.5 A25.5,25.5 0 1,0 54,79.5 A25.5,25.5 0 1,0 54,28.5 Z" />
+
+    <!-- Deep optical lens chamber -->
+    <path
+        android:fillColor="#0B1120"
+        android:pathData="M54,31 A23,23 0 1,0 54,77 A23,23 0 1,0 54,31 Z" />
+
+    <!-- Inner optical glass ring -->
