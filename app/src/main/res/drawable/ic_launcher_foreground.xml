@@ -19,3 +19,24 @@
         android:pathData="M54,31 A23,23 0 1,0 54,77 A23,23 0 1,0 54,31 Z" />
 
     <!-- Inner optical glass ring -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M54,36 A18,18 0 1,0 54,72 A18,18 0 1,0 54,36 Z" />
+    <path
+        android:fillColor="#090D16"
+        android:pathData="M54,38.5 A15.5,15.5 0 1,0 54,69.5 A15.5,15.5 0 1,0 54,38.5 Z" />
+
+    <!-- Cyan anti-reflective optical lens coating arc (top-left reflection) -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M41.5,45.5 A14.5,14.5 0 0,1 57.5,39.8" />
+
+    <!-- Symmetric acoustic audio-wave wings flanking the core (Audio + Video unity) -->
+    <path
+        android:strokeColor="#CBD5E1"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M34.5,50 V58 M73.5,50 V58" />
+    <path
