@@ -40,3 +40,24 @@
         android:strokeLineCap="round"
         android:pathData="M34.5,50 V58 M73.5,50 V58" />
     <path
+        android:strokeColor="#64748B"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M30.5,52.2 V55.8 M77.5,52.2 V55.8" />
+
+    <!-- Studio ruby tally record core + inner specular highlight -->
+    <path
+        android:fillColor="#DC2626"
+        android:pathData="M54,44.5 A9.5,9.5 0 1,0 54,63.5 A9.5,9.5 0 1,0 54,44.5 Z" />
+    <path
+        android:fillColor="#FF5A5F"
+        android:pathData="M54,46.2 A7.8,7.8 0 1,0 54,61.8 A7.8,7.8 0 1,0 54,46.2 Z" />
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M51.2,48.8 A2.2,2.2 0 1,0 51.2,53.2 A2.2,2.2 0 1,0 51.2,48.8 Z" />
+
+    <!-- Top-right active tally LED dot on lens shoulder -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M71.5,33.5 A2.6,2.6 0 1,0 71.5,38.7 A2.6,2.6 0 1,0 71.5,33.5 Z" />
+</vector>
