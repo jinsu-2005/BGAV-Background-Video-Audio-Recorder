@@ -39,3 +39,24 @@ object AppBranding {
     val CHANGELOG_RELEASES = listOf(
         ChangelogRelease(
             versionName = "1.1",
+            dateLabel = "Dec 2026",
+            highlights = listOf(
+                "Fixed video playback orientation via Media3 Mp4OrientationData + live device tilt sensor",
+                "Fixed Video -> Stop -> Record mode persistence & Camera2 HAL close synchronization",
+                "Added video frame thumbnail previews, resolution badges & fullscreen cinema player",
+                "Added custom save folder picker with 1-tap reset to universal default BGAV Recorder path",
+                "Redesigned 3-tab floating dock, left-side video/audio quality control & recording highlights",
+                "Upgraded first-install permissions guide, dropdown settings, chronometer notification & floating widget"
+            )
+        ),
+        ChangelogRelease(
+            versionName = "1.0",
+            dateLabel = "Nov 2026",
+            highlights = listOf(
+                "Crash-resilient 2-second fragmented MP4 (.m4a & .mp4) hardware recording engine",
+                "Date-organized storage (<Folder>/<YYYY-MM-DD>/Audio & Video) with 300 MB safe reserve",
+                "Hardware HEVC (H.265) & H.264 (AVC) encoding up to 4K 30fps with 100% offline zero-internet APK"
+            )
+        )
+    )
+}
