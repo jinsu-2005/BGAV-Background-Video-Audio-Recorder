@@ -131,3 +131,69 @@ enum class VideoQualityProfile(
         fileTag = "1080p30",
         subtitle = "30 fps crisp • ~1.5 GB/hr",
         width = 1920,
+        height = 1080,
+        targetFps = 30,
+        bitrateBps = 3_500_000,
+        estimatedMbPerHour = 1550
+    ),
+    SMOOTH_1080P_60FPS(
+        title = "1080p 60fps",
+        shortChip = "1080p 60fps",
+        dockLabel = "1080p 60",
+        dropdownLabel = "1080p Smooth • 60 fps (~2.7 GB/hr)",
+        fileTag = "1080p60",
+        subtitle = "60 fps fluid motion • ~2.7 GB/hr",
+        width = 1920,
+        height = 1080,
+        targetFps = 60,
+        bitrateBps = 6_000_000,
+        estimatedMbPerHour = 2700
+    ),
+    UHD_4K_30FPS(
+        title = "4K Ultra HD",
+        shortChip = "4K 30fps",
+        dockLabel = "4K 30",
+        dropdownLabel = "4K Ultra HD • 30 fps (~5.4 GB/hr)",
+        fileTag = "4K30",
+        subtitle = "2160p max detail • ~5.4 GB/hr",
+        width = 3840,
+        height = 2160,
+        targetFps = 30,
+        bitrateBps = 12_000_000,
+        estimatedMbPerHour = 5400
+    )
+}
+
+enum class VideoCodecPreference(val title: String, val shortBadge: String) {
+    HEVC_H265("HEVC (H.265)", "HEVC"),
+    AVC_H264("H.264 (AVC)", "H.264")
+}
+
+enum class AutoSplitInterval(val minutes: Int, val label: String) {
+    OFF(0, "Off"),
+    MIN_5(5, "5 min"),
+    MIN_10(10, "10 min"),
+    MIN_30(30, "30 min")
+}
+
+enum class CameraLensPreference(val label: String) {
+    BACK("Rear"),
+    FRONT("Front")
+}
+
+data class RecorderSettings(
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = true,
+    val lastCaptureMode: CaptureMode = CaptureMode.AUDIO,
+    val audioProfile: AudioProfile = AudioProfile.HIGH_CLARITY_96K,
+    val videoProfile: VideoQualityProfile = VideoQualityProfile.FULL_1080P_30FPS,
+    val videoCodec: VideoCodecPreference = VideoCodecPreference.HEVC_H265,
+    val cameraLens: CameraLensPreference = CameraLensPreference.BACK,
+    val showVideoPreview: Boolean = true,
+    val autoSplitInterval: AutoSplitInterval = AutoSplitInterval.MIN_10,
+    val lowStorageAlertGb: Int = 2,
+    val customSaveTreeUri: String = "",
+    val customSaveDirPath: String = "",
+    val floatingButtonEnabled: Boolean = false,
+    val floatingButtonSizeDp: Int = 56,
+    val floatingButtonAnimated: Boolean = true,
