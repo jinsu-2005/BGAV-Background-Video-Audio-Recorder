@@ -197,3 +197,70 @@ data class RecorderSettings(
     val floatingButtonEnabled: Boolean = false,
     val floatingButtonSizeDp: Int = 56,
     val floatingButtonAnimated: Boolean = true,
+    val onboardingDismissed: Boolean = false,
+    val corePermissionsRequestedOnce: Boolean = false
+) {
+    val hasCustomSavePath: Boolean
+        get() = customSaveDirPath.isNotBlank() || customSaveTreeUri.isNotBlank()
+}
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val LAST_CAPTURE_MODE = stringPreferencesKey("last_capture_mode")
+        val AUDIO_PROFILE = stringPreferencesKey("audio_profile")
+        val VIDEO_PROFILE = stringPreferencesKey("video_profile")
+        val VIDEO_CODEC = stringPreferencesKey("video_codec")
+        val CAMERA_LENS = stringPreferencesKey("camera_lens")
+        val SHOW_VIDEO_PREVIEW = booleanPreferencesKey("show_video_preview")
+        val AUTO_SPLIT = stringPreferencesKey("auto_split")
+        val LOW_STORAGE_ALERT_GB = intPreferencesKey("low_storage_alert_gb")
+        val CUSTOM_SAVE_TREE_URI = stringPreferencesKey("custom_save_tree_uri")
+        val CUSTOM_SAVE_DIR_PATH = stringPreferencesKey("custom_save_dir_path")
+        val FLOATING_ENABLED = booleanPreferencesKey("floating_enabled")
+        val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp")
+        val FLOATING_ANIMATED = booleanPreferencesKey("floating_animated")
+        val ONBOARDING_DISMISSED = booleanPreferencesKey("onboarding_dismissed")
+        val CORE_PERMS_REQUESTED_ONCE = booleanPreferencesKey("core_perms_requested_once")
+    }
+
+    val settingsFlow: Flow<RecorderSettings> = context.settingsDataStore.data.map { prefs ->
+        RecorderSettings(
+            themeMode = prefs[Keys.THEME_MODE]?.let { n -> AppThemeMode.entries.firstOrNull { it.name == n } }
+                ?: AppThemeMode.SYSTEM,
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
+            lastCaptureMode = prefs[Keys.LAST_CAPTURE_MODE]?.let { n -> CaptureMode.entries.firstOrNull { it.name == n } }
+                ?: CaptureMode.AUDIO,
+            audioProfile = prefs[Keys.AUDIO_PROFILE]?.let { n -> AudioProfile.entries.firstOrNull { it.name == n } }
+                ?: AudioProfile.HIGH_CLARITY_96K,
+            videoProfile = prefs[Keys.VIDEO_PROFILE]?.let { n -> VideoQualityProfile.entries.firstOrNull { it.name == n } }
+                ?: VideoQualityProfile.FULL_1080P_30FPS,
+            videoCodec = prefs[Keys.VIDEO_CODEC]?.let { n -> VideoCodecPreference.entries.firstOrNull { it.name == n } }
+                ?: VideoCodecPreference.HEVC_H265,
+            cameraLens = prefs[Keys.CAMERA_LENS]?.let { n -> CameraLensPreference.entries.firstOrNull { it.name == n } }
+                ?: CameraLensPreference.BACK,
+            showVideoPreview = prefs[Keys.SHOW_VIDEO_PREVIEW] ?: true,
+            autoSplitInterval = prefs[Keys.AUTO_SPLIT]?.let { n -> AutoSplitInterval.entries.firstOrNull { it.name == n } }
+                ?: AutoSplitInterval.MIN_10,
+            lowStorageAlertGb = (prefs[Keys.LOW_STORAGE_ALERT_GB] ?: 2).coerceIn(1, 10),
+            customSaveTreeUri = prefs[Keys.CUSTOM_SAVE_TREE_URI] ?: "",
+            customSaveDirPath = prefs[Keys.CUSTOM_SAVE_DIR_PATH] ?: "",
+            floatingButtonEnabled = prefs[Keys.FLOATING_ENABLED] ?: false,
+            floatingButtonSizeDp = (prefs[Keys.FLOATING_SIZE_DP] ?: 56).coerceIn(44, 76),
+            floatingButtonAnimated = prefs[Keys.FLOATING_ANIMATED] ?: true,
+            onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
+            corePermissionsRequestedOnce = prefs[Keys.CORE_PERMS_REQUESTED_ONCE] ?: false
+        )
+    }
+
+    suspend fun getSnapshot(): RecorderSettings = settingsFlow.first()
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setUseDynamicColor(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.USE_DYNAMIC_COLOR] = enabled }
+    }
