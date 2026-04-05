@@ -264,3 +264,70 @@ class SettingsRepository(private val context: Context) {
     suspend fun setUseDynamicColor(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.USE_DYNAMIC_COLOR] = enabled }
     }
+
+    suspend fun setLastCaptureMode(mode: CaptureMode) {
+        context.settingsDataStore.edit { it[Keys.LAST_CAPTURE_MODE] = mode.name }
+    }
+
+    suspend fun setAudioProfile(profile: AudioProfile) {
+        context.settingsDataStore.edit { it[Keys.AUDIO_PROFILE] = profile.name }
+    }
+
+    suspend fun setVideoProfile(profile: VideoQualityProfile) {
+        context.settingsDataStore.edit { it[Keys.VIDEO_PROFILE] = profile.name }
+    }
+
+    suspend fun setVideoCodec(codec: VideoCodecPreference) {
+        context.settingsDataStore.edit { it[Keys.VIDEO_CODEC] = codec.name }
+    }
+
+    suspend fun setCameraLens(lens: CameraLensPreference) {
+        context.settingsDataStore.edit { it[Keys.CAMERA_LENS] = lens.name }
+    }
+
+    suspend fun setShowVideoPreview(show: Boolean) {
+        context.settingsDataStore.edit { it[Keys.SHOW_VIDEO_PREVIEW] = show }
+    }
+
+    suspend fun setAutoSplitInterval(interval: AutoSplitInterval) {
+        context.settingsDataStore.edit { it[Keys.AUTO_SPLIT] = interval.name }
+    }
+
+    suspend fun setLowStorageAlertGb(gb: Int) {
+        context.settingsDataStore.edit { it[Keys.LOW_STORAGE_ALERT_GB] = gb.coerceIn(1, 10) }
+    }
+
+    suspend fun setCustomSaveLocation(treeUri: String, resolvedDirPath: String) {
+        context.settingsDataStore.edit {
+            it[Keys.CUSTOM_SAVE_TREE_URI] = treeUri
+            it[Keys.CUSTOM_SAVE_DIR_PATH] = resolvedDirPath
+        }
+    }
+
+    suspend fun resetSaveLocationToDefault() {
+        context.settingsDataStore.edit {
+            it[Keys.CUSTOM_SAVE_TREE_URI] = ""
+            it[Keys.CUSTOM_SAVE_DIR_PATH] = ""
+        }
+    }
+
+    suspend fun setFloatingButtonEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.FLOATING_ENABLED] = enabled }
+    }
+
+    suspend fun setFloatingButtonSizeDp(dp: Int) {
+        context.settingsDataStore.edit { it[Keys.FLOATING_SIZE_DP] = dp.coerceIn(44, 76) }
+    }
+
+    suspend fun setFloatingButtonAnimated(animated: Boolean) {
+        context.settingsDataStore.edit { it[Keys.FLOATING_ANIMATED] = animated }
+    }
+
+    suspend fun setOnboardingDismissed(dismissed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ONBOARDING_DISMISSED] = dismissed }
+    }
+
+    suspend fun setCorePermissionsRequestedOnce(requested: Boolean) {
+        context.settingsDataStore.edit { it[Keys.CORE_PERMS_REQUESTED_ONCE] = requested }
+    }
+}
