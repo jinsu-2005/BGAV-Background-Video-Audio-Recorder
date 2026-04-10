@@ -74,3 +74,80 @@ object SafTreePathMapper {
         documentId: String,
         primaryExternalRootPath: String = "/storage/emulated/0"
     ): String? {
+        val trimmed = documentId.trim()
+        if (trimmed.isEmpty() || trimmed.contains("..")) return null
+        val rootClean = primaryExternalRootPath.trimEnd('/', '\\')
+
+        val colonIdx = trimmed.indexOf(':')
+        val volume = if (colonIdx >= 0) trimmed.substring(0, colonIdx) else trimmed
+        val relRaw = if (colonIdx >= 0) trimmed.substring(colonIdx + 1) else ""
+        val relClean = relRaw.trim('/', '\\')
+
+        return when {
+            volume.equals("primary", ignoreCase = true) -> {
+                if (relClean.isEmpty()) rootClean else "$rootClean/$relClean"
+            }
+            volume.equals("home", ignoreCase = true) -> {
+                if (relClean.isEmpty()) "$rootClean/Documents" else "$rootClean/Documents/$relClean"
+            }
+            volume.matches(Regex("[A-Za-z0-9_\\-]+")) && !volume.equals("raw", ignoreCase = true) -> {
+                if (relClean.isEmpty()) "/storage/$volume" else "/storage/$volume/$relClean"
+            }
+            volume.equals("raw", ignoreCase = true) && relRaw.startsWith("/") -> {
+                relRaw.trimEnd('/')
+            }
+            else -> null
+        }
+    }
+
+    fun formatReadablePath(
+        dirPath: String,
+        primaryExternalRootPath: String = "/storage/emulated/0"
+    ): String {
+        val normalized = dirPath.replace('\\', '/').trimEnd('/')
+        val rootNorm = primaryExternalRootPath.replace('\\', '/').trimEnd('/')
+        return if (normalized.equals(rootNorm, ignoreCase = true)) {
+            "Internal storage"
+        } else if (normalized.startsWith("$rootNorm/", ignoreCase = true)) {
+            val sub = normalized.substring(rootNorm.length + 1).split('/').filter { it.isNotBlank() }
+            "Internal storage / " + sub.joinToString(" / ")
+        } else if (normalized.startsWith("/storage/", ignoreCase = true)) {
+            val parts = normalized.removePrefix("/storage/").split('/').filter { it.isNotBlank() }
+            if (parts.isNotEmpty()) {
+                val vol = parts.first()
+                val rest = parts.drop(1)
+                if (rest.isEmpty()) "Storage ($vol)" else "Storage ($vol) / ${rest.joinToString(" / ")}"
+            } else {
+                normalized
+            }
+        } else {
+            normalized
+        }
+    }
+}
+
+data class RecordingOutputTarget(
+    val displayName: String,
+    val directFile: File?,
+    val contentUri: Uri?,
+    val isVideo: Boolean,
+    val openStream: () -> OutputStream,
+    val syncDescriptor: () -> Unit,
+    val deleteOutput: () -> Unit
+) {
+    companion object {
+        fun forFile(file: File, isVideo: Boolean): RecordingOutputTarget {
+            var activeFos: FileOutputStream? = null
+            return RecordingOutputTarget(
+                displayName = file.name,
+                directFile = file,
+                contentUri = null,
+                isVideo = isVideo,
+                openStream = {
+                    file.parentFile?.mkdirs()
+                    FileOutputStream(file).also { activeFos = it }
+                },
+                syncDescriptor = {
+                    try {
+                        activeFos?.fd?.sync()
+                    } catch (_: Exception) {
