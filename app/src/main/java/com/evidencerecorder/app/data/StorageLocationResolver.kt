@@ -151,3 +151,80 @@ data class RecordingOutputTarget(
                     try {
                         activeFos?.fd?.sync()
                     } catch (_: Exception) {
+                    }
+                },
+                deleteOutput = {
+                    try {
+                        file.delete()
+                    } catch (_: Exception) {
+                    }
+                }
+            )
+        }
+    }
+}
+
+class StorageLocationResolver(private val context: Context) {
+
+    fun hasAllFilesAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+    }
+
+    fun resolveTreeUriToFilePath(treeUri: Uri): String? {
+        return runCatching {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val extRoot = Environment.getExternalStorageDirectory().absolutePath
+            SafTreePathMapper.mapTreeDocumentIdToPath(docId, extRoot)
+        }.getOrNull()
+    }
+
+    /**
+     * Always resolves our universal default folder:
+     * 1. `/storage/emulated/0/BGAV Recorder` when All Files Access is granted
+     * 2. `/storage/emulated/0/Documents/BGAV Recorder` zero-permission fallback
+     * 3. App external files directory safety net
+     */
+    fun universalDefaultFolder(): File {
+        if (hasAllFilesAccess()) {
+            val rootDir = File(Environment.getExternalStorageDirectory(), AppBranding.APP_FOLDER_NAME)
+            if (isDirectoryWritable(rootDir)) {
+                return rootDir
+            }
+        }
+        val docsDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+            AppBranding.APP_FOLDER_NAME
+        )
+        if (isDirectoryWritable(docsDir)) {
+            return docsDir
+        }
+        val fallback = File(context.getExternalFilesDir(null) ?: context.filesDir, AppBranding.APP_FOLDER_NAME)
+        fallback.mkdirs()
+        return fallback
+    }
+
+    fun activeBaseFolder(settings: RecorderSettings? = null): File {
+        val customPath = settings?.customSaveDirPath.orEmpty()
+        if (customPath.isNotBlank()) {
+            val customDir = File(customPath)
+            if (isDirectoryWritable(customDir)) {
+                return customDir
+            }
+        }
+        return universalDefaultFolder()
+    }
+
+    fun allScannableBaseFolders(settings: RecorderSettings? = null): List<File> {
+        val candidates = linkedSetOf<File>()
+        val customPath = settings?.customSaveDirPath.orEmpty()
+        if (customPath.isNotBlank()) {
+            candidates.add(File(customPath))
+        }
+        if (hasAllFilesAccess()) {
+            val extRoot = Environment.getExternalStorageDirectory()
+            candidates.add(File(extRoot, AppBranding.APP_FOLDER_NAME))
+            candidates.add(File(extRoot, AppBranding.LEGACY_APP_FOLDER_NAME))
