@@ -228,3 +228,80 @@ class StorageLocationResolver(private val context: Context) {
             val extRoot = Environment.getExternalStorageDirectory()
             candidates.add(File(extRoot, AppBranding.APP_FOLDER_NAME))
             candidates.add(File(extRoot, AppBranding.LEGACY_APP_FOLDER_NAME))
+        }
+        val docsRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        candidates.add(File(docsRoot, AppBranding.APP_FOLDER_NAME))
+        candidates.add(File(docsRoot, AppBranding.LEGACY_APP_FOLDER_NAME))
+        context.getExternalFilesDir(null)?.let { extFiles ->
+            candidates.add(File(extFiles, AppBranding.APP_FOLDER_NAME))
+            candidates.add(File(extFiles, AppBranding.LEGACY_APP_FOLDER_NAME))
+        }
+        return candidates.filter { it.exists() && it.isDirectory && it.canRead() }
+    }
+
+    fun createOutputTarget(
+        settings: RecorderSettings,
+        isVideo: Boolean,
+        qualityTag: String = ""
+    ): RecordingOutputTarget {
+        val nowMs = System.currentTimeMillis()
+        // 1. If custom path is writable directly via java.io.File, prefer zero-IPC direct file stream
+        if (settings.customSaveDirPath.isNotBlank()) {
+            val customDir = File(settings.customSaveDirPath)
+            if (isDirectoryWritable(customDir)) {
+                val outFile = FolderLayoutSpec.allocateUniqueFile(customDir, isVideo, qualityTag, nowMs)
+                return RecordingOutputTarget.forFile(outFile, isVideo)
+            }
+        }
+
+        // 2. If user selected a SAF tree URI (e.g. without All Files Access or on SD/USB storage), stream via SAF
+        if (settings.customSaveTreeUri.isNotBlank()) {
+            createSafOutputTarget(Uri.parse(settings.customSaveTreeUri), settings.customSaveDirPath, isVideo, qualityTag, nowMs)
+                ?.let { return it }
+        }
+
+        // 3. Universal default folder
+        val defaultFile = FolderLayoutSpec.allocateUniqueFile(universalDefaultFolder(), isVideo, qualityTag, nowMs)
+        return RecordingOutputTarget.forFile(defaultFile, isVideo)
+    }
+
+    private fun createSafOutputTarget(
+        treeUri: Uri,
+        mappedBaseDirPath: String,
+        isVideo: Boolean,
+        qualityTag: String,
+        timestampMs: Long
+    ): RecordingOutputTarget? {
+        return runCatching {
+            val resolver = context.contentResolver
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val dateFolder = FolderLayoutSpec.dateFolderName(timestampMs)
+            val mediaFolder = if (isVideo) FolderLayoutSpec.VIDEO_SUBDIR else FolderLayoutSpec.AUDIO_SUBDIR
+
+            val dateDocId = findOrCreateSafSubdir(resolver, treeUri, rootDocId, dateFolder) ?: return null
+            val mediaDocId = findOrCreateSafSubdir(resolver, treeUri, dateDocId, mediaFolder) ?: return null
+
+            val ext = if (isVideo) "mp4" else "m4a"
+            val mime = if (isVideo) "video/mp4" else "audio/mp4"
+            val fileName = "${FolderLayoutSpec.buildBaseFileName(isVideo, qualityTag, timestampMs)}.$ext"
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, mediaDocId)
+            val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mime, fileName) ?: return null
+
+            val mappedFile = if (mappedBaseDirPath.isNotBlank()) {
+                File(File(File(mappedBaseDirPath, dateFolder), mediaFolder), fileName)
+            } else null
+
+            RecordingOutputTarget(
+                displayName = fileName,
+                directFile = mappedFile?.takeIf { it.exists() },
+                contentUri = createdUri,
+                isVideo = isVideo,
+                openStream = {
+                    resolver.openOutputStream(createdUri, "w")
+                        ?: throw IllegalStateException("Could not open custom folder stream")
+                },
+                syncDescriptor = {},
+                deleteOutput = {
+                    try {
+                        DocumentsContract.deleteDocument(resolver, createdUri)
+                    } catch (_: Exception) {
