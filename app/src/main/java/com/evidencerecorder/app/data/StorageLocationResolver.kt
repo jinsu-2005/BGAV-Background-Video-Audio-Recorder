@@ -305,3 +305,80 @@ class StorageLocationResolver(private val context: Context) {
                     try {
                         DocumentsContract.deleteDocument(resolver, createdUri)
                     } catch (_: Exception) {
+                    }
+                }
+            )
+        }.getOrNull()
+    }
+
+    fun findOrCreateSafSubdir(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        parentDocId: String,
+        folderName: String
+    ): String? {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0) ?: continue
+                val name = cursor.getString(1) ?: continue
+                val mime = cursor.getString(2) ?: ""
+                if (name.equals(folderName, ignoreCase = true) &&
+                    mime == DocumentsContract.Document.MIME_TYPE_DIR
+                ) {
+                    return id
+                }
+            }
+        }
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+        val created = DocumentsContract.createDocument(
+            resolver,
+            parentUri,
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            folderName
+        ) ?: return null
+        return DocumentsContract.getDocumentId(created)
+    }
+
+    fun readableFolderPath(settings: RecorderSettings? = null): String {
+        val extRoot = Environment.getExternalStorageDirectory().absolutePath
+        if (settings != null && settings.hasCustomSavePath) {
+            if (settings.customSaveDirPath.isNotBlank()) {
+                return SafTreePathMapper.formatReadablePath(settings.customSaveDirPath, extRoot)
+            }
+            val mapped = runCatching { resolveTreeUriToFilePath(Uri.parse(settings.customSaveTreeUri)) }.getOrNull()
+            if (!mapped.isNullOrBlank()) {
+                return SafTreePathMapper.formatReadablePath(mapped, extRoot)
+            }
+            return "Custom Folder"
+        }
+        return if (hasAllFilesAccess()) {
+            "Internal storage / ${AppBranding.APP_FOLDER_NAME}"
+        } else {
+            "Internal storage / Documents / ${AppBranding.APP_FOLDER_NAME}"
+        }
+    }
+
+    private fun isDirectoryWritable(dir: File): Boolean {
+        return try {
+            if (!dir.exists() && !dir.mkdirs()) return false
+            if (!dir.isDirectory || !dir.canWrite()) return false
+            val probe = File(dir, ".bgav_write_probe")
+            val created = probe.exists() || probe.createNewFile()
+            if (created) probe.delete()
+            created
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
