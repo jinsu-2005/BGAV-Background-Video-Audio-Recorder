@@ -76,3 +76,81 @@ class RecordingsRepository(
     suspend fun refresh() = withContext(Dispatchers.IO) {
         val currentSettings = runCatching { settingsRepository.getSnapshot() }.getOrElse { RecorderSettings() }
         val found = mutableListOf<RecordedFileItem>()
+        val seenKeys = HashSet<String>()
+        var totalRecBytes = 0L
+
+        // 1. Scan all readable POSIX folders (custom folder + universal default + legacy folder)
+        for (baseDir in storageResolver.allScannableBaseFolders(currentSettings)) {
+            val dateDirs = baseDir.listFiles { f -> f.isDirectory } ?: continue
+            for (dateDir in dateDirs) {
+                scanMediaSubdir(dateDir, FolderLayoutSpec.AUDIO_SUBDIR, isVideo = false, seenKeys, found)
+                scanMediaSubdir(dateDir, FolderLayoutSpec.VIDEO_SUBDIR, isVideo = true, seenKeys, found)
+            }
+        }
+
+        // 2. If a SAF custom folder is active and was not readable via java.io.File, scan its SAF tree too
+        if (currentSettings.customSaveTreeUri.isNotBlank()) {
+            val customDirReadable = currentSettings.customSaveDirPath.isNotBlank() &&
+                File(currentSettings.customSaveDirPath).canRead()
+            if (!customDirReadable) {
+                scanSafCustomTree(Uri.parse(currentSettings.customSaveTreeUri), seenKeys, found)
+            }
+        }
+
+        found.sortByDescending { it.lastModifiedMs }
+        for (item in found) totalRecBytes += item.sizeBytes
+        _recordings.value = found
+
+        val base = storageResolver.activeBaseFolder(currentSettings)
+        val stat = try {
+            StatFs(base.absolutePath)
+        } catch (_: Exception) {
+            StatFs(context.filesDir.absolutePath)
+        }
+        _storageSnapshot.value = DeviceStorageSnapshot(
+            freeBytes = stat.availableBytes,
+            totalBytes = stat.totalBytes,
+            appRecordingsBytes = totalRecBytes,
+            folderDisplayPath = storageResolver.readableFolderPath(currentSettings),
+            isCustomPath = currentSettings.hasCustomSavePath
+        )
+    }
+
+    private fun scanMediaSubdir(
+        dateDir: File,
+        subName: String,
+        isVideo: Boolean,
+        seenKeys: MutableSet<String>,
+        out: MutableList<RecordedFileItem>
+    ) {
+        val subDir = File(dateDir, subName)
+        if (!subDir.exists() || !subDir.isDirectory) return
+        val files = subDir.listFiles { f -> f.isFile && f.length() > 0L } ?: return
+        for (f in files) {
+            val ext = f.extension.lowercase(Locale.US)
+            if (ext !in setOf("m4a", "mp4", "aac", "mp3", "wav", "3gp")) continue
+            val canonical = f.absolutePath
+            if (!seenKeys.add(canonical)) continue
+            out.add(
+                RecordedFileItem(
+                    path = canonical,
+                    name = f.name,
+                    dateFolder = dateDir.name,
+                    isVideo = isVideo || ext == "mp4",
+                    sizeBytes = f.length(),
+                    lastModifiedMs = f.lastModified(),
+                    mimeType = if (isVideo || ext == "mp4") "video/mp4" else "audio/mp4"
+                )
+            )
+        }
+    }
+
+    private fun scanSafCustomTree(
+        treeUri: Uri,
+        seenKeys: MutableSet<String>,
+        out: MutableList<RecordedFileItem>
+    ) {
+        runCatching {
+            val resolver = context.contentResolver
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            for ((dateDocId, dateName, dateMime) in querySafChildren(treeUri, rootDocId)) {
