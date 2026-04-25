@@ -154,3 +154,81 @@ class RecordingsRepository(
             val resolver = context.contentResolver
             val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
             for ((dateDocId, dateName, dateMime) in querySafChildren(treeUri, rootDocId)) {
+                if (dateMime != DocumentsContract.Document.MIME_TYPE_DIR) continue
+                for ((subDocId, subName, subMime) in querySafChildren(treeUri, dateDocId)) {
+                    if (subMime != DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val isVideoDir = when {
+                        subName.equals(FolderLayoutSpec.VIDEO_SUBDIR, ignoreCase = true) -> true
+                        subName.equals(FolderLayoutSpec.AUDIO_SUBDIR, ignoreCase = true) -> false
+                        else -> continue
+                    }
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, subDocId)
+                    resolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_SIZE,
+                            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                        ),
+                        null,
+                        null,
+                        null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val docId = c.getString(0) ?: continue
+                            val name = c.getString(1) ?: continue
+                            val size = c.getLong(2)
+                            val lastMod = c.getLong(3).takeIf { it > 0L } ?: System.currentTimeMillis()
+                            if (size <= 0L) continue
+                            val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+                            if (ext !in setOf("m4a", "mp4", "aac", "mp3", "wav", "3gp")) continue
+                            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId).toString()
+                            if (!seenKeys.add(docUri)) continue
+                            out.add(
+                                RecordedFileItem(
+                                    path = docUri,
+                                    name = name,
+                                    dateFolder = dateName,
+                                    isVideo = isVideoDir || ext == "mp4",
+                                    sizeBytes = size,
+                                    lastModifiedMs = lastMod,
+                                    mimeType = if (isVideoDir || ext == "mp4") "video/mp4" else "audio/mp4",
+                                    contentUri = docUri
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun querySafChildren(treeUri: Uri, parentDocId: String): List<Triple<String, String, String>> {
+        val list = mutableListOf<Triple<String, String, String>>()
+        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        context.contentResolver.query(
+            uri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: continue
+                val mime = c.getString(2) ?: ""
+                list.add(Triple(id, name, mime))
+            }
+        }
+        return list
+    }
+
+    suspend fun getClipMetadata(item: RecordedFileItem): MediaClipMetadata = withContext(Dispatchers.IO) {
+        val cacheKey = "${item.path}:${item.lastModifiedMs}"
+        metadataCache[cacheKey]?.let { return@withContext it }
+
