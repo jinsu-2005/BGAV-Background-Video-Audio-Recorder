@@ -232,3 +232,81 @@ class RecordingsRepository(
         val cacheKey = "${item.path}:${item.lastModifiedMs}"
         metadataCache[cacheKey]?.let { return@withContext it }
 
+        val extracted = retrieverSemaphore.withPermit {
+            metadataCache[cacheKey]?.let { return@withPermit it }
+            try {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    bindDataSource(mmr, item)
+                    val dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    val resBadge = if (item.isVideo) {
+                        val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                        val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                        val shortEdge = min(w, h)
+                        when {
+                            shortEdge >= 2000 -> "4K"
+                            shortEdge >= 1000 -> "1080p"
+                            shortEdge >= 700 -> "720p"
+                            shortEdge > 0 -> "${shortEdge}p"
+                            else -> null
+                        }
+                    } else null
+                    MediaClipMetadata(durationMs = dur, resolutionBadge = resBadge)
+                } finally {
+                    mmr.release()
+                }
+            } catch (_: Exception) {
+                MediaClipMetadata(null, null)
+            }
+        }
+        metadataCache[cacheKey] = extracted
+        extracted
+    }
+
+    suspend fun getDurationMs(item: RecordedFileItem): Long? = getClipMetadata(item).durationMs
+
+    suspend fun getVideoThumbnail(item: RecordedFileItem): Bitmap? = withContext(Dispatchers.IO) {
+        if (!item.isVideo) return@withContext null
+        val cacheKey = "${item.path}:${item.lastModifiedMs}"
+        synchronized(thumbnailCache) {
+            thumbnailCache.get(cacheKey)?.let { return@withContext it }
+        }
+
+        val bmp = retrieverSemaphore.withPermit {
+            synchronized(thumbnailCache) {
+                thumbnailCache.get(cacheKey)?.let { return@withPermit it }
+            }
+            try {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    bindDataSource(mmr, item)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        mmr.getScaledFrameAtTime(
+                            150_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            360,
+                            360
+                        ) ?: mmr.getScaledFrameAtTime(
+                            0L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            360,
+                            360
+                        )
+                    } else {
+                        mmr.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }
+                } finally {
+                    mmr.release()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        if (bmp != null) {
+            synchronized(thumbnailCache) {
+                thumbnailCache.put(cacheKey, bmp)
+            }
+        }
+        bmp
+    }
