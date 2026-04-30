@@ -310,3 +310,82 @@ class RecordingsRepository(
         }
         bmp
     }
+
+    private fun bindDataSource(mmr: MediaMetadataRetriever, item: RecordedFileItem) {
+        if (item.contentUri != null && !item.file.canRead()) {
+            mmr.setDataSource(context, Uri.parse(item.contentUri))
+        } else {
+            mmr.setDataSource(item.path)
+        }
+    }
+
+    suspend fun renameRecording(item: RecordedFileItem, newBaseName: String): Boolean = withContext(Dispatchers.IO) {
+        val cleaned = newBaseName.trim().replace(Regex("[^A-Za-z0-9_\\- ]"), "_")
+        if (cleaned.isEmpty()) return@withContext false
+        val ext = item.name.substringAfterLast('.', if (item.isVideo) "mp4" else "m4a")
+        val targetName = "$cleaned.$ext"
+
+        if (item.contentUri != null && !item.file.canWrite()) {
+            val renamedUri = runCatching {
+                DocumentsContract.renameDocument(
+                    context.contentResolver,
+                    Uri.parse(item.contentUri),
+                    targetName
+                )
+            }.getOrNull()
+            if (renamedUri != null) {
+                refresh()
+                return@withContext true
+            }
+            return@withContext false
+        }
+
+        val oldFile = item.file
+        if (!oldFile.exists()) return@withContext false
+        val target = File(oldFile.parentFile, targetName)
+        if (target.exists() && target.absolutePath != oldFile.absolutePath) return@withContext false
+        val ok = oldFile.renameTo(target)
+        if (ok) {
+            notifyMediaScanner(target, item.mimeType)
+            refresh()
+        }
+        ok
+    }
+
+    suspend fun deleteRecording(item: RecordedFileItem): Boolean = withContext(Dispatchers.IO) {
+        if (item.contentUri != null && !item.file.canWrite()) {
+            val deleted = runCatching {
+                DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(item.contentUri))
+            }.getOrDefault(false)
+            if (deleted) refresh()
+            return@withContext deleted
+        }
+
+        val f = item.file
+        val parentMedia = f.parentFile
+        val parentDate = parentMedia?.parentFile
+        val ok = !f.exists() || f.delete()
+        if (ok) {
+            if (parentMedia != null && parentMedia.listFiles().isNullOrEmpty()) {
+                parentMedia.delete()
+            }
+            if (parentDate != null && parentDate.listFiles().isNullOrEmpty()) {
+                parentDate.delete()
+            }
+            refresh()
+        }
+        ok
+    }
+
+    fun notifyMediaScanner(file: File, mimeType: String) {
+        try {
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(file.absolutePath),
+                arrayOf(mimeType),
+                null
+            )
+        } catch (_: Exception) {
+        }
+    }
+}
