@@ -20,3 +20,26 @@ object CodecCapabilityInspector {
             hwHevc != null -> "HEVC / H.265 (Hardware: ${hwHevc.name})"
             hwAvc != null -> "AVC / H.264 (Hardware: ${hwAvc.name})"
             else -> "AVC / H.264 (Software fallback)"
+        }
+
+        return EncoderCapabilityReport(
+            hasHardwareHevc = hwHevc != null,
+            hevcEncoderName = hwHevc?.name,
+            hasHardwareAvc = hwAvc != null,
+            avcEncoderName = hwAvc?.name,
+            preferredVideoMime = preferredMime,
+            preferredVideoLabel = preferredLabel
+        )
+    }
+
+    private fun findHardwareEncoder(
+        codecs: Array<MediaCodecInfo>,
+        mimeType: String
+    ): MediaCodecInfo? {
+        return codecs.firstOrNull { info ->
+            if (!info.isEncoder) return@firstOrNull false
+            if (info.isSoftwareOnly) return@firstOrNull false
+            info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
+        }
+    }
+}
