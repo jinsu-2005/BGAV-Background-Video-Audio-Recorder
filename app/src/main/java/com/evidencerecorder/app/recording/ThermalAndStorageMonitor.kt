@@ -41,3 +41,47 @@ class ThermalAndStorageMonitor(
             onThermalStatusChanged(status, thermalStatusName(status))
         }
         thermalListener = listener
+        try {
+            powerManager.addThermalStatusListener(listener)
+            val current = powerManager.currentThermalStatus
+            onThermalStatusChanged(current, thermalStatusName(current))
+        } catch (_: Exception) {
+            onThermalStatusChanged(PowerManager.THERMAL_STATUS_NONE, "Normal")
+        }
+    }
+
+    fun stopThermalMonitoring() {
+        val listener = thermalListener ?: return
+        thermalListener = null
+        try {
+            powerManager.removeThermalStatusListener(listener)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun evaluateFreeStorage(targetDir: File, alertThresholdGb: Int): StorageAlertStatus {
+        targetDir.mkdirs()
+        val stat = StatFs(targetDir.absolutePath)
+        val freeBytes = stat.availableBytes
+        val totalBytes = stat.totalBytes
+        val warnThresholdBytes = alertThresholdGb.toLong().coerceAtLeast(1L) * 1_000_000_000L
+
+        val mustStop = freeBytes <= SAFE_RESERVE_BYTES
+        val isWarn = mustStop || freeBytes <= warnThresholdBytes
+
+        val msg = when {
+            mustStop -> "Storage full (${freeBytes / 1_000_000} MB left). Saved & stopped safely."
+            freeBytes <= 1_000_000_000L -> "Low storage: ${freeBytes / 1_000_000} MB remaining."
+            isWarn -> "Low storage: ${String.format(java.util.Locale.US, "%.1f", freeBytes / 1_000_000_000.0)} GB remaining."
+            else -> null
+        }
+
+        return StorageAlertStatus(
+            freeDeviceBytes = freeBytes,
+            totalDeviceBytes = totalBytes,
+            isLowSpaceWarning = isWarn,
+            mustStopSafely = mustStop,
+            warningMessage = msg
+        )
+    }
+}
