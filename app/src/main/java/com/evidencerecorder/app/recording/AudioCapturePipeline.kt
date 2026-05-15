@@ -62,3 +62,68 @@ class AudioCapturePipeline(
         var minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0 && channelCount == 2) {
             // Cleanly fall back to mono if a device HAL rejects stereo mic capture
+            channelCount = 1
+            channelConfig = AudioFormat.CHANNEL_IN_MONO
+            minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, AudioFormat.ENCODING_PCM_16BIT)
+        }
+        val recordBufSize = minBuf.coerceAtLeast(4096) * 4
+        val bytesPerFrame = 2 * channelCount
+        val readChunkBytes = (sampleRate / 50) * bytesPerFrame // ~20 ms PCM
+
+        var audioRecord: AudioRecord? = null
+        var codec: MediaCodec? = null
+
+        try {
+            audioRecord = createAudioRecord(sampleRate, channelConfig, recordBufSize)
+            audioRecord.startRecording()
+            if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IllegalStateException("Microphone could not start")
+            }
+
+            codec = createAacEncoder(sampleRate, channelCount, profile.bitrateBps, readChunkBytes * 2)
+            codec.start()
+
+            val pcmBuffer = ByteArray(readChunkBytes)
+            val bufferInfo = MediaCodec.BufferInfo()
+            val basePtsUs = System.nanoTime() / 1000L
+            var totalFramesEncoded = 0L
+            var consecutiveSilentChunks = 0
+            var interruptedByCall = false
+            var lastLevelReportNs = 0L
+
+            while (running.get()) {
+                val activeRecord = audioRecord ?: break
+                val read = activeRecord.read(pcmBuffer, 0, pcmBuffer.size)
+                if (read < 0) {
+                    if (!interruptedByCall) {
+                        interruptedByCall = true
+                        onCallInterruptionChanged(true, "Microphone paused — retrying")
+                    }
+                    try {
+                        activeRecord.stop()
+                        activeRecord.release()
+                    } catch (_: Exception) {}
+                    audioRecord = null
+                    Thread.sleep(400L)
+                    if (!running.get()) break
+                    val recreated = createAudioRecord(sampleRate, channelConfig, recordBufSize)
+                    recreated.startRecording()
+                    audioRecord = recreated
+                    continue
+                }
+
+                if (read == 0) continue
+
+                val rmsNormalized = computeNormalizedRms(pcmBuffer, read)
+                val nowNs = System.nanoTime()
+                if (nowNs - lastLevelReportNs >= 70_000_000L) {
+                    lastLevelReportNs = nowNs
+                    onAudioLevel(rmsNormalized)
+                }
+
+                val inCallMode = audioManager.mode == AudioManager.MODE_IN_CALL ||
+                    audioManager.mode == AudioManager.MODE_IN_COMMUNICATION
+                if (rmsNormalized == 0f && inCallMode) {
+                    consecutiveSilentChunks++
+                    if (consecutiveSilentChunks == 25 && !interruptedByCall) {
+                        interruptedByCall = true
