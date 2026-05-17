@@ -127,3 +127,67 @@ class AudioCapturePipeline(
                     consecutiveSilentChunks++
                     if (consecutiveSilentChunks == 25 && !interruptedByCall) {
                         interruptedByCall = true
+                        onCallInterruptionChanged(true, "Call active — Android paused mic")
+                    }
+                } else {
+                    consecutiveSilentChunks = 0
+                    if (interruptedByCall && rmsNormalized > 0.001f) {
+                        interruptedByCall = false
+                        onCallInterruptionChanged(false, "")
+                    }
+                }
+
+                val ptsUs = basePtsUs + (totalFramesEncoded * 1_000_000L) / sampleRate
+                totalFramesEncoded += (read / bytesPerFrame).toLong()
+
+                val inputIndex = codec.dequeueInputBuffer(10_000L)
+                if (inputIndex >= 0) {
+                    val inputBuffer = codec.getInputBuffer(inputIndex)
+                    if (inputBuffer != null) {
+                        inputBuffer.clear()
+                        val toPut = minOf(read, inputBuffer.capacity())
+                        inputBuffer.put(pcmBuffer, 0, toPut)
+                        codec.queueInputBuffer(inputIndex, 0, toPut, ptsUs, 0)
+                    }
+                }
+
+                drainEncoder(codec, bufferInfo, endOfStream = false)
+            }
+
+            val eosIndex = codec.dequeueInputBuffer(10_000L)
+            if (eosIndex >= 0) {
+                val ptsUs = basePtsUs + (totalFramesEncoded * 1_000_000L) / sampleRate
+                codec.queueInputBuffer(eosIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drainEncoder(codec, bufferInfo, endOfStream = true)
+            }
+        } catch (e: Exception) {
+            if (running.get()) {
+                onError("Audio error: ${e.message}")
+            }
+        } finally {
+            onAudioLevel(0f)
+            try { audioRecord?.stop() } catch (_: Exception) {}
+            try { audioRecord?.release() } catch (_: Exception) {}
+            try { codec?.stop() } catch (_: Exception) {}
+            try { codec?.release() } catch (_: Exception) {}
+            running.set(false)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun createAudioRecord(sampleRate: Int, channelConfig: Int, bufferSize: Int): AudioRecord {
+        return AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            channelConfig,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize
+        )
+    }
+
+    private fun createAacEncoder(
+        sampleRate: Int,
+        channelCount: Int,
+        bitrateBps: Int,
+        maxInputSize: Int
+    ): MediaCodec {
