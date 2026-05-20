@@ -191,3 +191,68 @@ class AudioCapturePipeline(
         bitrateBps: Int,
         maxInputSize: Int
     ): MediaCodec {
+        val format = MediaFormat.createAudioFormat(
+            MediaFormat.MIMETYPE_AUDIO_AAC,
+            sampleRate,
+            channelCount
+        ).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxInputSize.coerceAtLeast(16_384))
+        }
+        return MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+            configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
+    }
+
+    private fun drainEncoder(
+        codec: MediaCodec,
+        info: MediaCodec.BufferInfo,
+        endOfStream: Boolean
+    ) {
+        val timeoutUs = if (endOfStream) 10_000L else 0L
+        var eosLoops = 0
+        while (true) {
+            val outIndex = codec.dequeueOutputBuffer(info, timeoutUs)
+            when {
+                outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    if (!endOfStream || ++eosLoops >= 10) return
+                }
+                outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    val outFmt = codec.outputFormat
+                    cachedOutputFormat = outFmt
+                    onFormatReady(outFmt)
+                }
+                outIndex >= 0 -> {
+                    val outBuf = codec.getOutputBuffer(outIndex)
+                    val isCodecConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                    if (outBuf != null && info.size > 0 && !isCodecConfig) {
+                        outBuf.position(info.offset)
+                        outBuf.limit(info.offset + info.size)
+                        onEncodedSample(outBuf, info)
+                    }
+                    codec.releaseOutputBuffer(outIndex, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return
+                }
+            }
+        }
+    }
+
+    private fun computeNormalizedRms(pcm: ByteArray, length: Int): Float {
+        if (length < 2) return 0f
+        var sumSq = 0.0
+        var samples = 0
+        var i = 0
+        while (i + 1 < length) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val norm = sample / 32768.0
+            sumSq += norm * norm
+            samples++
+            i += 2
+        }
+        if (samples == 0) return 0f
+        return (sqrt(sumSq / samples).toFloat() * 3.5f).coerceIn(0f, 1f)
+    }
+}
