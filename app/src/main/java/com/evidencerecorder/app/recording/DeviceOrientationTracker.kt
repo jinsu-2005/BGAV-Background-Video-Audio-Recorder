@@ -31,3 +31,36 @@ class DeviceOrientationTracker(context: Context) {
             deviceClockwiseDegrees: Int
         ): Int {
             val normSensor = (((sensorOrientation % 360) + 360) % 360 / 90) * 90
+            val normDevice = (((deviceClockwiseDegrees % 360) + 360) % 360 / 90) * 90
+            val raw = if (isFrontFacing) {
+                (normSensor - normDevice + 360) % 360
+            } else {
+                (normSensor + normDevice) % 360
+            }
+            return when (((raw % 360) + 360) % 360) {
+                90 -> 90
+                180 -> 180
+                270 -> 270
+                else -> 0
+            }
+        }
+
+        fun quantizeWithHysteresis(rawDegrees: Int, currentQuadrant: Int): Int {
+            if (rawDegrees == OrientationEventListener.ORIENTATION_UNKNOWN || rawDegrees < 0) {
+                return currentQuadrant
+            }
+            val deg = ((rawDegrees % 360) + 360) % 360
+            val distToCurrent = angularDistance(deg, currentQuadrant)
+            if (distToCurrent <= 45 + HYSTERESIS_DEGREES) {
+                return currentQuadrant
+            }
+            return when {
+                deg >= 315 || deg < 45 -> 0
+                deg in 45..134 -> 90
+                deg in 135..224 -> 180
+                else -> 270
+            }
+        }
+
+        private fun angularDistance(a: Int, b: Int): Int {
+            val diff = abs(a - b) % 360
