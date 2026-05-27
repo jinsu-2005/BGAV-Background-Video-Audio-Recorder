@@ -64,3 +64,36 @@ class DeviceOrientationTracker(context: Context) {
 
         private fun angularDistance(a: Int, b: Int): Int {
             val diff = abs(a - b) % 360
+            return if (diff > 180) 360 - diff else diff
+        }
+    }
+
+    @Volatile
+    var currentClockwiseDegrees: Int = 0
+        private set
+
+    private val listener: OrientationEventListener = object : OrientationEventListener(context.applicationContext) {
+        override fun onOrientationChanged(orientation: Int) {
+            if (orientation == ORIENTATION_UNKNOWN) return
+            val next = quantizeWithHysteresis(orientation, currentClockwiseDegrees)
+            currentClockwiseDegrees = next
+            latestClockwiseDegrees = next
+        }
+    }
+
+    fun start() {
+        try {
+            if (listener.canDetectOrientation()) {
+                listener.enable()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun stop() {
+        try {
+            listener.disable()
+        } catch (_: Exception) {
+        }
+    }
+}
