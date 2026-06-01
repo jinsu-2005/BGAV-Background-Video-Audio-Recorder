@@ -84,3 +84,89 @@ object CameraPreviewHub {
 
     fun setActiveRecordingListener(listener: ActivePipelinePreviewListener?) {
         synchronized(lock) {
+            activeRecordingListener = listener
+            val st = currentSurfaceTexture
+            if (listener != null && st != null) {
+                listener.onPreviewSurfaceAvailable(st)
+            }
+        }
+    }
+
+    fun attachUiSurfaceTexture(surfaceTexture: SurfaceTexture) {
+        synchronized(lock) {
+            currentSurfaceTexture = surfaceTexture
+            activeRecordingListener?.onPreviewSurfaceAvailable(surfaceTexture)
+        }
+    }
+
+    fun detachUiSurfaceTextureSync(surfaceTexture: SurfaceTexture) {
+        val listener: ActivePipelinePreviewListener?
+        synchronized(lock) {
+            if (currentSurfaceTexture === surfaceTexture) {
+                currentSurfaceTexture = null
+            }
+            listener = activeRecordingListener
+        }
+        listener?.onPreviewSurfaceDetachingSync(surfaceTexture)
+        stopStandbyPreviewSync()
+    }
+
+    fun startOrRestartStandbyPreview(
+        context: Context,
+        lens: CameraLensPreference,
+        surfaceTexture: SurfaceTexture,
+        targetProfile: VideoQualityProfile = VideoQualityProfile.FULL_1080P_30FPS
+    ) {
+        if (isRecordingTransitionInFlight || EvidenceRecordingService.liveState.value.isRecording) return
+        stopStandbyPreviewSync()
+        synchronized(lock) {
+            if (isRecordingTransitionInFlight ||
+                activeRecordingListener != null ||
+                EvidenceRecordingService.liveState.value.isRecording
+            ) {
+                return
+            }
+            val controller = StandbyCameraPreviewController(
+                context = context.applicationContext,
+                lens = lens,
+                surfaceTexture = surfaceTexture,
+                targetProfile = targetProfile
+            )
+            standbyController = controller
+            controller.start()
+        }
+    }
+
+    fun stopStandbyPreviewSync() {
+        val toStop = synchronized(lock) {
+            val c = standbyController
+            standbyController = null
+            c
+        }
+        toStop?.stopSync()
+    }
+}
+
+/**
+ * Lightweight preview-only Camera2 controller used while framing a shot in Video mode BEFORE tapping Record.
+ * Releases synchronously and awaits `CameraDevice.StateCallback.onClosed` before VideoCapturePipeline opens.
+ */
+private class StandbyCameraPreviewController(
+    private val context: Context,
+    private val lens: CameraLensPreference,
+    private val surfaceTexture: SurfaceTexture,
+    private val targetProfile: VideoQualityProfile
+) {
+    @Volatile
+    private var closed = false
+
+    @Volatile
+    private var cameraOpenDispatched = false
+
+    private val cameraClosedLatch = CountDownLatch(1)
+
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var cameraDevice: CameraDevice? = null
+    private var captureSession: CameraCaptureSession? = null
+    private var previewSurface: Surface? = null
