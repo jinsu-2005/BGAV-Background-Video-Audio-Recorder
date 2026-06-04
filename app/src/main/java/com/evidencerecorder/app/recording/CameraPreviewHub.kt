@@ -170,3 +170,89 @@ private class StandbyCameraPreviewController(
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var previewSurface: Surface? = null
+
+    @SuppressLint("MissingPermission")
+    fun start() {
+        val t = HandlerThread("StandbyPreviewThread").apply { start() }
+        thread = t
+        val h = Handler(t.looper)
+        handler = h
+
+        h.post {
+            if (closed) {
+                cameraClosedLatch.countDown()
+                return@post
+            }
+            try {
+                val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                val targetFacing = if (lens == CameraLensPreference.FRONT) {
+                    CameraCharacteristics.LENS_FACING_FRONT
+                } else {
+                    CameraCharacteristics.LENS_FACING_BACK
+                }
+                val cameraId = manager.cameraIdList.firstOrNull { id ->
+                    manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
+                } ?: manager.cameraIdList.firstOrNull()
+                if (cameraId == null) {
+                    cameraClosedLatch.countDown()
+                    return@post
+                }
+
+                val chars = manager.getCameraCharacteristics(cameraId)
+                val orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                val sizes = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
+
+                val desiredW = targetProfile.width.coerceAtMost(1920)
+                val desiredH = targetProfile.height.coerceAtMost(1080)
+                val chosen = sizes
+                    .filter { it.width <= 1920 && it.height <= 1088 }
+                    .minByOrNull { abs(it.width - desiredW) + abs(it.height - desiredH) }
+                    ?: Size(1280, 720)
+
+                surfaceTexture.setDefaultBufferSize(chosen.width, chosen.height)
+                CameraPreviewHub.updateBufferMetrics(chosen.width, chosen.height, orientation)
+                val surface = Surface(surfaceTexture)
+                previewSurface = surface
+
+                cameraOpenDispatched = true
+                manager.openCamera(
+                    cameraId,
+                    object : CameraDevice.StateCallback() {
+                        override fun onOpened(camera: CameraDevice) {
+                            if (closed) {
+                                camera.close()
+                                return
+                            }
+                            cameraDevice = camera
+                            createPreviewSession(camera, surface, h)
+                        }
+
+                        override fun onClosed(camera: CameraDevice) {
+                            cameraClosedLatch.countDown()
+                        }
+
+                        override fun onDisconnected(camera: CameraDevice) {
+                            camera.close()
+                            cameraDevice = null
+                        }
+
+                        override fun onError(camera: CameraDevice, error: Int) {
+                            camera.close()
+                            cameraDevice = null
+                            cameraClosedLatch.countDown()
+                        }
+                    },
+                    h
+                )
+            } catch (_: Exception) {
+                cleanupOnThread()
+                cameraClosedLatch.countDown()
+            }
+        }
+    }
+
+    private fun createPreviewSession(camera: CameraDevice, surface: Surface, h: Handler) {
+        try {
+            val config = SessionConfiguration(
+                SessionConfiguration.SESSION_REGULAR,
