@@ -256,3 +256,90 @@ private class StandbyCameraPreviewController(
         try {
             val config = SessionConfiguration(
                 SessionConfiguration.SESSION_REGULAR,
+                listOf(OutputConfiguration(surface)),
+                Executor { cmd -> h.post(cmd) },
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        if (closed) {
+                            session.close()
+                            return
+                        }
+                        captureSession = session
+                        try {
+                            val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                                addTarget(surface)
+                                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                            }
+                            session.setRepeatingRequest(req.build(), null, h)
+                        } catch (_: Exception) {
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) = Unit
+                }
+            )
+            camera.createCaptureSession(config)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun stopSync() {
+        if (closed) return
+        closed = true
+        val h = handler
+        if (h != null) {
+            val teardownSubmittedLatch = CountDownLatch(1)
+            h.post {
+                try {
+                    cleanupOnThread()
+                } finally {
+                    teardownSubmittedLatch.countDown()
+                }
+            }
+            try {
+                teardownSubmittedLatch.await(1_000L, TimeUnit.MILLISECONDS)
+                if (cameraOpenDispatched) {
+                    cameraClosedLatch.await(1_500L, TimeUnit.MILLISECONDS)
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        } else {
+            cleanupOnThread()
+        }
+        thread?.quitSafely()
+        thread = null
+        handler = null
+    }
+
+    private fun cleanupOnThread() {
+        try {
+            captureSession?.stopRepeating()
+        } catch (_: Exception) {
+        }
+        try {
+            captureSession?.close()
+        } catch (_: Exception) {
+        }
+        captureSession = null
+
+        val cam = cameraDevice
+        cameraDevice = null
+        if (cam != null) {
+            try {
+                cam.close()
+            } catch (_: Exception) {
+                cameraClosedLatch.countDown()
+            }
+        } else if (!cameraOpenDispatched) {
+            cameraClosedLatch.countDown()
+        }
+
+        try {
+            previewSurface?.release()
+        } catch (_: Exception) {
+        }
+        previewSurface = null
+    }
+}
