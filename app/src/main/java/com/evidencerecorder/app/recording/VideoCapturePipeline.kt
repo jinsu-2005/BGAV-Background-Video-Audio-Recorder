@@ -99,3 +99,104 @@ class VideoCapturePipeline(
         encoderHandler = Handler(encThread.looper)
 
         cameraHandler?.post {
+            try {
+                openCameraAndEncoder(retryOnInUse = true)
+                CameraPreviewHub.setActiveRecordingListener(this)
+            } catch (e: Exception) {
+                running.set(false)
+                CameraPreviewHub.clearRecordingTransitionFlag()
+                onError("Video startup failed: ${e.message}")
+                cleanupInternal()
+            }
+        }
+    }
+
+    fun setPreviewEnabled(enabled: Boolean) {
+        previewEnabledFlag = enabled
+        val handler = cameraHandler ?: return
+        if (!running.get()) return
+        handler.post {
+            if (!running.get()) return@post
+            val cam = cameraDevice ?: return@post
+            val encSurface = encoderInputSurface ?: return@post
+            if (enabled) {
+                val st = CameraPreviewHub.currentSurfaceTexture
+                if (st != null && activePreviewTexture !== st) {
+                    rebuildSessionWithPreview(cam, encSurface, st)
+                }
+            } else if (activePreviewSurface != null) {
+                rebuildSessionEncoderOnly(cam, encSurface)
+            }
+        }
+    }
+
+    override fun onPreviewSurfaceAvailable(surfaceTexture: SurfaceTexture) {
+        val handler = cameraHandler ?: return
+        if (!running.get() || !previewEnabledFlag) return
+        handler.post {
+            if (!running.get() || !previewEnabledFlag) return@post
+            val cam = cameraDevice ?: return@post
+            val encSurface = encoderInputSurface ?: return@post
+            if (activePreviewTexture !== surfaceTexture) {
+                rebuildSessionWithPreview(cam, encSurface, surfaceTexture)
+            }
+        }
+    }
+
+    override fun onPreviewSurfaceDetachingSync(surfaceTexture: SurfaceTexture) {
+        val handler = cameraHandler ?: return
+        if (!running.get()) return
+        val latch = CountDownLatch(1)
+        handler.post {
+            try {
+                if (running.get() && activePreviewTexture === surfaceTexture) {
+                    val cam = cameraDevice
+                    val encSurface = encoderInputSurface
+                    if (cam != null && encSurface != null) {
+                        rebuildSessionEncoderOnly(cam, encSurface)
+                    } else {
+                        releasePreviewSurfaceOnly()
+                    }
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(500L, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
+
+    fun requestImmediateKeyFrame() {
+        val codec = mediaCodec ?: return
+        if (!running.get()) return
+        try {
+            codec.setParameters(Bundle().apply {
+                putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+            })
+        } catch (_: Exception) {
+        }
+    }
+
+    fun stop() {
+        if (!running.compareAndSet(true, false)) return
+        CameraPreviewHub.setActiveRecordingListener(null)
+        CameraPreviewHub.clearRecordingTransitionFlag()
+        val handler = cameraHandler
+        if (handler != null) {
+            val latch = CountDownLatch(1)
+            handler.post {
+                try {
+                    cleanupInternal()
+                } finally {
+                    latch.countDown()
+                }
+            }
+            try {
+                latch.await(2_500L, TimeUnit.MILLISECONDS)
+                if (cameraOpenDispatched) {
+                    cameraClosedLatch.await(1_500L, TimeUnit.MILLISECONDS)
+                }
+            } catch (_: InterruptedException) {
