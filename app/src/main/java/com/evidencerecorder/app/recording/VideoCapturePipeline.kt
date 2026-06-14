@@ -200,3 +200,104 @@ class VideoCapturePipeline(
                     cameraClosedLatch.await(1_500L, TimeUnit.MILLISECONDS)
                 }
             } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        } else {
+            cleanupInternal()
+        }
+        cameraThread?.quitSafely()
+        encoderThread?.quitSafely()
+        cameraThread = null
+        cameraHandler = null
+        encoderThread = null
+        encoderHandler = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openCameraAndEncoder(retryOnInUse: Boolean) {
+        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val targetFacing = if (lensPreference == CameraLensPreference.FRONT) {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
+
+        val cameraId = selectCameraId(cameraManager, targetFacing)
+            ?: throw IllegalStateException("No camera found")
+        val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+        sensorOrientationDegrees = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        computedMp4RotationDegrees = DeviceOrientationTracker.computeMp4OrientationDegrees(
+            sensorOrientation = sensorOrientationDegrees,
+            isFrontFacing = lensPreference == CameraLensPreference.FRONT,
+            deviceClockwiseDegrees = initialDeviceClockwiseDegrees
+        )
+
+        val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val supportedSizes = map?.getOutputSizes(MediaCodec::class.java)?.toList().orEmpty()
+        chosenSize = chooseBestSize(supportedSizes, videoProfile.width, videoProfile.height)
+        CameraPreviewHub.updateBufferMetrics(chosenSize.width, chosenSize.height, sensorOrientationDegrees)
+
+        chosenFpsRange = chooseBestFpsRange(
+            characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES),
+            videoProfile.targetFps
+        )
+
+        val encSurface: Surface
+        if (mediaCodec == null || encoderInputSurface == null) {
+            val (codec, label) = configureVideoEncoder(chosenSize)
+            mediaCodec = codec
+            activeCodecLabel = label
+            encSurface = codec.createInputSurface()
+            encoderInputSurface = encSurface
+            codec.start()
+        } else {
+            encSurface = encoderInputSurface!!
+        }
+
+        openCameraDeviceOnly(cameraManager, cameraId, encSurface, retryOnInUse)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openCameraDeviceOnly(
+        cameraManager: CameraManager,
+        cameraId: String,
+        encSurface: Surface,
+        retryOnInUse: Boolean
+    ) {
+        cameraOpenDispatched = true
+        cameraManager.openCamera(
+            cameraId,
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    CameraPreviewHub.clearRecordingTransitionFlag()
+                    if (!running.get()) {
+                        camera.close()
+                        return
+                    }
+                    cameraDevice = camera
+                    val st = if (previewEnabledFlag) CameraPreviewHub.currentSurfaceTexture else null
+                    if (st != null) {
+                        rebuildSessionWithPreview(camera, encSurface, st)
+                    } else {
+                        rebuildSessionEncoderOnly(camera, encSurface)
+                    }
+                }
+
+                override fun onClosed(camera: CameraDevice) {
+                    cameraClosedLatch.countDown()
+                }
+
+                override fun onDisconnected(camera: CameraDevice) {
+                    CameraPreviewHub.clearRecordingTransitionFlag()
+                    camera.close()
+                    cameraDevice = null
+                    if (running.get()) {
+                        onError("Camera disconnected — continuing audio")
+                    }
+                }
+
+                override fun onError(camera: CameraDevice, error: Int) {
+                    camera.close()
+                    cameraDevice = null
+                    if (retryOnInUse &&
+                        running.get() &&
