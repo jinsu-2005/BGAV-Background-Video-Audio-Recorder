@@ -301,3 +301,104 @@ class VideoCapturePipeline(
                     cameraDevice = null
                     if (retryOnInUse &&
                         running.get() &&
+                        (error == ERROR_CAMERA_IN_USE || error == ERROR_MAX_CAMERAS_IN_USE)
+                    ) {
+                        cameraHandler?.postDelayed({
+                            if (running.get()) {
+                                try {
+                                    openCameraDeviceOnly(cameraManager, cameraId, encSurface, retryOnInUse = false)
+                                } catch (e: Exception) {
+                                    CameraPreviewHub.clearRecordingTransitionFlag()
+                                    cameraClosedLatch.countDown()
+                                    onError("Camera busy: ${e.message}")
+                                }
+                            } else {
+                                cameraClosedLatch.countDown()
+                            }
+                        }, 260L)
+                        return
+                    }
+                    CameraPreviewHub.clearRecordingTransitionFlag()
+                    cameraClosedLatch.countDown()
+                    if (running.get()) {
+                        onError("Camera error ($error) — continuing audio")
+                    }
+                }
+            },
+            cameraHandler
+        )
+    }
+
+    private fun rebuildSessionEncoderOnly(camera: CameraDevice, encSurface: Surface) {
+        closeSessionOnly()
+        releasePreviewSurfaceOnly()
+        startSessionForSurfaces(camera, listOf(encSurface))
+    }
+
+    private fun rebuildSessionWithPreview(
+        camera: CameraDevice,
+        encSurface: Surface,
+        surfaceTexture: SurfaceTexture
+    ) {
+        closeSessionOnly()
+        releasePreviewSurfaceOnly()
+        try {
+            surfaceTexture.setDefaultBufferSize(chosenSize.width, chosenSize.height)
+            val prevSurface = Surface(surfaceTexture)
+            activePreviewSurface = prevSurface
+            activePreviewTexture = surfaceTexture
+            startSessionForSurfaces(camera, listOf(encSurface, prevSurface))
+        } catch (_: Exception) {
+            releasePreviewSurfaceOnly()
+            startSessionForSurfaces(camera, listOf(encSurface))
+        }
+    }
+
+    private fun startSessionForSurfaces(camera: CameraDevice, surfaces: List<Surface>) {
+        val handler = cameraHandler ?: return
+        try {
+            val outputs = surfaces.map { OutputConfiguration(it) }
+            val sessionConfig = SessionConfiguration(
+                SessionConfiguration.SESSION_REGULAR,
+                outputs,
+                Executor { cmd -> handler.post(cmd) },
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        if (!running.get()) {
+                            session.close()
+                            return
+                        }
+                        captureSession = session
+                        try {
+                            val reqBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                                surfaces.forEach { addTarget(it) }
+                                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                                chosenFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                            }
+                            session.setRepeatingRequest(reqBuilder.build(), null, handler)
+                        } catch (e: Exception) {
+                            onError("Camera capture request failed: ${e.message}")
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) {
+                        if (surfaces.size > 1 && running.get()) {
+                            encoderInputSurface?.let { enc ->
+                                rebuildSessionEncoderOnly(camera, enc)
+                            }
+                        } else {
+                            onError("Camera session configuration failed")
+                        }
+                    }
+                }
+            )
+            camera.createCaptureSession(sessionConfig)
+        } catch (e: Exception) {
+            onError("Camera session error: ${e.message}")
+        }
+    }
+
+    private fun configureVideoEncoder(size: Size): Pair<MediaCodec, String> {
+        val capabilities = CodecCapabilityInspector.inspect()
+        val preferHevc = codecPreference == VideoCodecPreference.HEVC_H265 && capabilities.hasHardwareHevc
