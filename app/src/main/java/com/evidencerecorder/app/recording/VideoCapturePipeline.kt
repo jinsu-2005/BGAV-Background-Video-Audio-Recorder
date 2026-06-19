@@ -402,3 +402,104 @@ class VideoCapturePipeline(
     private fun configureVideoEncoder(size: Size): Pair<MediaCodec, String> {
         val capabilities = CodecCapabilityInspector.inspect()
         val preferHevc = codecPreference == VideoCodecPreference.HEVC_H265 && capabilities.hasHardwareHevc
+
+        val candidates = buildList {
+            if (preferHevc) {
+                add(
+                    Triple(
+                        capabilities.hevcEncoderName,
+                        MediaFormat.MIMETYPE_VIDEO_HEVC,
+                        "HEVC ${size.width}x${size.height}@${videoProfile.targetFps}fps"
+                    )
+                )
+            }
+            add(
+                Triple(
+                    capabilities.avcEncoderName,
+                    MediaFormat.MIMETYPE_VIDEO_AVC,
+                    "H.264 ${size.width}x${size.height}@${videoProfile.targetFps}fps"
+                )
+            )
+            if (!preferHevc && capabilities.hasHardwareHevc) {
+                add(
+                    Triple(
+                        capabilities.hevcEncoderName,
+                        MediaFormat.MIMETYPE_VIDEO_HEVC,
+                        "HEVC ${size.width}x${size.height}@${videoProfile.targetFps}fps"
+                    )
+                )
+            }
+        }
+
+        var lastError: Exception? = null
+        for ((preferredCodecName, mime, label) in candidates) {
+            for (forceVbr in listOf(true, false)) {
+                var codec: MediaCodec? = null
+                try {
+                    val format = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
+                        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                        setInteger(MediaFormat.KEY_BIT_RATE, videoProfile.bitrateBps)
+                        setInteger(MediaFormat.KEY_FRAME_RATE, videoProfile.targetFps)
+                        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                        if (videoProfile.targetFps <= 15) {
+                            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, videoProfile.targetFps.toFloat())
+                        }
+                        if (forceVbr) {
+                            setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+                        }
+                    }
+
+                    codec = if (preferredCodecName != null) {
+                        try {
+                            MediaCodec.createByCodecName(preferredCodecName)
+                        } catch (_: Exception) {
+                            MediaCodec.createEncoderByType(mime)
+                        }
+                    } else {
+                        MediaCodec.createEncoderByType(mime)
+                    }
+
+                    codec.setCallback(
+                        object : MediaCodec.Callback() {
+                            override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+
+                            override fun onOutputBufferAvailable(
+                                codec: MediaCodec,
+                                index: Int,
+                                info: MediaCodec.BufferInfo
+                            ) {
+                                try {
+                                    val buf = codec.getOutputBuffer(index)
+                                    val isConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                                    if (running.get() && buf != null && info.size > 0 && !isConfig) {
+                                        buf.position(info.offset)
+                                        buf.limit(info.offset + info.size)
+                                        onEncodedSample(buf, info)
+                                    }
+                                } finally {
+                                    try {
+                                        codec.releaseOutputBuffer(index, false)
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+
+                            override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
+                                if (running.get()) {
+                                    onError("Video encoder error: ${e.message}")
+                                }
+                            }
+
+                            override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
+                                cachedOutputFormat = format
+                                computedMp4RotationDegrees = DeviceOrientationTracker.computeMp4OrientationDegrees(
+                                    sensorOrientation = sensorOrientationDegrees,
+                                    isFrontFacing = lensPreference == CameraLensPreference.FRONT,
+                                    deviceClockwiseDegrees = DeviceOrientationTracker.latestClockwiseDegrees
+                                )
+                                onFormatReady(format, label, computedMp4RotationDegrees)
+                            }
+                        },
+                        encoderHandler
+                    )
+                    codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
