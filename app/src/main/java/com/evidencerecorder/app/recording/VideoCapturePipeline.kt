@@ -503,3 +503,105 @@ class VideoCapturePipeline(
                         encoderHandler
                     )
                     codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    return codec to label
+                } catch (e: Exception) {
+                    lastError = e
+                    try {
+                        codec?.release()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+        throw IllegalStateException("No compatible video encoder found", lastError)
+    }
+
+    private fun selectCameraId(manager: CameraManager, preferredFacing: Int): String? {
+        var fallback: String? = null
+        for (id in manager.cameraIdList) {
+            val facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
+            if (facing == preferredFacing) return id
+            if (fallback == null) fallback = id
+        }
+        return fallback
+    }
+
+    private fun chooseBestSize(supported: List<Size>, targetW: Int, targetH: Int): Size {
+        if (supported.isEmpty()) return Size(targetW, targetH)
+        val maxW = maxOf(targetW, 1920)
+        val maxH = maxOf(targetH, 1088)
+        return supported
+            .filter { it.width % 16 == 0 && it.height % 16 == 0 && it.width <= maxW && it.height <= maxH }
+            .minByOrNull { abs(it.width - targetW) + abs(it.height - targetH) }
+            ?: Size(1280, 720)
+    }
+
+    private fun chooseBestFpsRange(ranges: Array<Range<Int>>?, targetFps: Int): Range<Int>? {
+        if (ranges.isNullOrEmpty()) return null
+        return if (targetFps <= 10) {
+            ranges.minWithOrNull(compareBy<Range<Int>> { it.upper }.thenBy { it.lower })
+        } else {
+            ranges.filter { it.upper >= targetFps }
+                .minByOrNull { abs(it.upper - targetFps) + abs(it.lower - targetFps) }
+                ?: ranges.minByOrNull { abs(it.upper - targetFps) }
+        }
+    }
+
+    private fun closeSessionOnly() {
+        try {
+            captureSession?.stopRepeating()
+        } catch (_: Exception) {
+        }
+        try {
+            captureSession?.close()
+        } catch (_: Exception) {
+        }
+        captureSession = null
+    }
+
+    private fun releasePreviewSurfaceOnly() {
+        try {
+            activePreviewSurface?.release()
+        } catch (_: Exception) {
+        }
+        activePreviewSurface = null
+        activePreviewTexture = null
+    }
+
+    private fun cleanupInternal() {
+        closeSessionOnly()
+        releasePreviewSurfaceOnly()
+
+        val cam = cameraDevice
+        cameraDevice = null
+        if (cam != null) {
+            try {
+                cam.close()
+            } catch (_: Exception) {
+                cameraClosedLatch.countDown()
+            }
+        } else if (!cameraOpenDispatched) {
+            cameraClosedLatch.countDown()
+        }
+
+        try {
+            mediaCodec?.signalEndOfInputStream()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaCodec?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaCodec?.release()
+        } catch (_: Exception) {
+        }
+        mediaCodec = null
+
+        try {
+            encoderInputSurface?.release()
+        } catch (_: Exception) {
+        }
+        encoderInputSurface = null
+    }
+}
