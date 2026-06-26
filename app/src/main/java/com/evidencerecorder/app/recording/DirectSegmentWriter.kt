@@ -49,3 +49,55 @@ class DirectSegmentWriter(
 
     private var audioTrackId: Int = -1
     private var videoTrackId: Int = -1
+    private var segmentBasePtsUs: Long = -1L
+    private var lastAudioPtsUs: Long = -1L
+    private var lastVideoPtsUs: Long = -1L
+    private var sawFirstVideoKeyFrame: Boolean = !expectsVideoTrack
+    private var sampleCount: Long = 0L
+    private var lastFlushWallMs: Long = System.currentTimeMillis()
+    private var closed: Boolean = false
+
+    fun configureAudioTrack(audioMediaFormat: MediaFormat) {
+        synchronized(muxerLock) {
+            if (closed || audioTrackId >= 0) return
+            val format = MediaFormatUtil.createFormatFromMediaFormat(audioMediaFormat)
+            audioTrackId = muxer.addTrack(format)
+        }
+    }
+
+    fun configureVideoTrack(videoMediaFormat: MediaFormat, rotationDegrees: Int) {
+        synchronized(muxerLock) {
+            if (closed || !expectsVideoTrack || videoTrackId >= 0) return
+            val validRotation = when (((rotationDegrees % 360) + 360) % 360) {
+                90 -> 90
+                180 -> 180
+                270 -> 270
+                else -> 0
+            }
+            // Critical for FragmentedMp4Muxer: MetadataCollector writes tkhd rotation matrix from Mp4OrientationData!
+            muxer.addMetadataEntry(Mp4OrientationData(validRotation))
+            val rotatedFormat = MediaFormatUtil.createFormatFromMediaFormat(videoMediaFormat)
+                .buildUpon()
+                .setRotationDegrees(validRotation)
+                .build()
+            videoTrackId = muxer.addTrack(rotatedFormat)
+        }
+    }
+
+    fun writeAudioSample(data: ByteBuffer, codecInfo: MediaCodec.BufferInfo) {
+        synchronized(muxerLock) {
+            if (closed || audioTrackId < 0) return
+            if (expectsVideoTrack && (videoTrackId < 0 || !sawFirstVideoKeyFrame)) return
+
+            if (segmentBasePtsUs < 0L) {
+                segmentBasePtsUs = codecInfo.presentationTimeUs
+            }
+            val rawRel = (codecInfo.presentationTimeUs - segmentBasePtsUs).coerceAtLeast(0L)
+            val monotonicPts = if (lastAudioPtsUs >= 0L && rawRel <= lastAudioPtsUs) {
+                lastAudioPtsUs + 1_000L
+            } else {
+                rawRel
+            }
+            lastAudioPtsUs = monotonicPts
+
+            val copySlice = data.slice()
