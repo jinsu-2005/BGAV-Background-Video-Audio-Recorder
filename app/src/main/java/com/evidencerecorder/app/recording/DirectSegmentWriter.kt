@@ -101,3 +101,55 @@ class DirectSegmentWriter(
             lastAudioPtsUs = monotonicPts
 
             val copySlice = data.slice()
+            val media3Info = Media3BufferInfo(
+                monotonicPts,
+                copySlice.remaining(),
+                C.BUFFER_FLAG_KEY_FRAME
+            )
+            muxer.writeSampleData(audioTrackId, copySlice, media3Info)
+            sampleCount++
+
+            val nowMs = System.currentTimeMillis()
+            if (!expectsVideoTrack && nowMs - lastFlushWallMs >= 2_000L) {
+                lastFlushWallMs = nowMs
+                countingOut.flush()
+            }
+        }
+    }
+
+    fun writeVideoSample(data: ByteBuffer, codecInfo: MediaCodec.BufferInfo) {
+        synchronized(muxerLock) {
+            if (closed || !expectsVideoTrack || videoTrackId < 0) return
+            val isKeyFrame = (codecInfo.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+            if (!sawFirstVideoKeyFrame) {
+                if (!isKeyFrame) return
+                sawFirstVideoKeyFrame = true
+                segmentBasePtsUs = codecInfo.presentationTimeUs
+            }
+
+            val rawRel = (codecInfo.presentationTimeUs - segmentBasePtsUs).coerceAtLeast(0L)
+            val monotonicPts = if (lastVideoPtsUs >= 0L && rawRel <= lastVideoPtsUs) {
+                lastVideoPtsUs + 1_000L
+            } else {
+                rawRel
+            }
+            lastVideoPtsUs = monotonicPts
+
+            val flags = if (isKeyFrame) C.BUFFER_FLAG_KEY_FRAME else 0
+            val copySlice = data.slice()
+            val media3Info = Media3BufferInfo(
+                monotonicPts,
+                copySlice.remaining(),
+                flags
+            )
+            muxer.writeSampleData(videoTrackId, copySlice, media3Info)
+            sampleCount++
+
+            if (isKeyFrame) {
+                lastFlushWallMs = System.currentTimeMillis()
+                countingOut.flush()
+            }
+        }
+    }
+
+    fun currentBytesWritten(): Long = countingOut.bytesWritten
