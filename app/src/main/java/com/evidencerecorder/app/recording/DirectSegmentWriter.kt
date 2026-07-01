@@ -153,3 +153,55 @@ class DirectSegmentWriter(
     }
 
     fun currentBytesWritten(): Long = countingOut.bytesWritten
+
+    fun closeAndCollectMetrics(): ClosedDirectFileMetrics {
+        synchronized(muxerLock) {
+            if (!closed) {
+                closed = true
+                try {
+                    if (sampleCount > 0L) {
+                        muxer.close()
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try {
+                        countingOut.flush()
+                        countingOut.close()
+                    } catch (_: Exception) {
+                    }
+                    target.syncDescriptor()
+                }
+            }
+            val direct = target.directFile
+            val finalBytes = if (direct != null && direct.exists()) {
+                direct.length()
+            } else {
+                countingOut.bytesWritten
+            }
+            return ClosedDirectFileMetrics(
+                target = target,
+                outputFile = direct,
+                isVideo = expectsVideoTrack,
+                bytesWritten = finalBytes,
+                sampleCount = sampleCount
+            )
+        }
+    }
+
+    private class CountingOutputStream(out: OutputStream) : FilterOutputStream(out) {
+        @Volatile
+        var bytesWritten: Long = 0L
+            private set
+
+        override fun write(b: Int) {
+            out.write(b)
+            bytesWritten += 1L
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (len <= 0) return
+            out.write(b, off, len)
+            bytesWritten += len.toLong()
+        }
+    }
+}
