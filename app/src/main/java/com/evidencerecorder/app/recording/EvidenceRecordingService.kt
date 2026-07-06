@@ -115,3 +115,120 @@ class EvidenceRecordingService : Service() {
                     action = ACTION_SET_PREVIEW_VISIBLE
                     putExtra(EXTRA_PREVIEW_VISIBLE, visible)
                 }
+            )
+        }
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val segmentLock = Any()
+
+    private lateinit var recordingsRepository: RecordingsRepository
+    private lateinit var settingsRepository: SettingsRepository
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var thermalMonitor: ThermalAndStorageMonitor? = null
+    private var orientationTracker: DeviceOrientationTracker? = null
+
+    private var currentSettings: RecorderSettings = RecorderSettings()
+    private var activeMode: CaptureMode = CaptureMode.AUDIO
+    private var activeLens: CameraLensPreference = CameraLensPreference.BACK
+    private var activeVideoProfile: VideoQualityProfile = VideoQualityProfile.FULL_1080P_30FPS
+
+    private var audioPipeline: AudioCapturePipeline? = null
+    private var videoPipeline: VideoCapturePipeline? = null
+    private var activeWriter: DirectSegmentWriter? = null
+
+    @Volatile
+    private var pendingRotation: Boolean = false
+
+    @Volatile
+    private var awaitingFirstVideoKeyFrame: Boolean = false
+
+    @Volatile
+    private var cachedAudioFormat: MediaFormat? = null
+
+    @Volatile
+    private var cachedVideoFormat: MediaFormat? = null
+
+    @Volatile
+    private var cachedVideoRotation: Int = 90
+
+    @Volatile
+    private var activeVideoCodecLabel: String = "HEVC"
+
+    @Volatile
+    private var currentPartNumber: Int = 1
+
+    private var tickerJob: Job? = null
+    private var lowStorageNotified: Boolean = false
+
+    override fun onCreate() {
+        super.onCreate()
+        val app = application as EvidenceRecorderApp
+        recordingsRepository = app.container.recordingsRepository
+        settingsRepository = app.container.settingsRepository
+        thermalMonitor = ThermalAndStorageMonitor(this) { status, label ->
+            handleThermalChange(status, label)
+        }
+        orientationTracker = DeviceOrientationTracker(this)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                val requestedMode = intent.getStringExtra(EXTRA_CAPTURE_MODE)
+                    ?.let { n -> CaptureMode.entries.firstOrNull { it.name == n } }
+                    ?: CaptureMode.AUDIO
+                val requestedLens = intent.getStringExtra(EXTRA_CAMERA_LENS)
+                    ?.let { n -> CameraLensPreference.entries.firstOrNull { it.name == n } }
+                    ?: CameraLensPreference.BACK
+                beginSession(requestedMode, requestedLens)
+            }
+            ACTION_SET_MODE -> {
+                val requestedMode = intent.getStringExtra(EXTRA_CAPTURE_MODE)
+                    ?.let { n -> CaptureMode.entries.firstOrNull { it.name == n } }
+                if (requestedMode != null && _liveState.value.isRecording) {
+                    transitionCaptureMode(requestedMode, thermalReason = null)
+                }
+            }
+            ACTION_SWITCH_LENS -> {
+                val requestedLens = intent.getStringExtra(EXTRA_CAMERA_LENS)
+                    ?.let { n -> CameraLensPreference.entries.firstOrNull { it.name == n } }
+                if (requestedLens != null && _liveState.value.isRecording && requestedLens != activeLens) {
+                    applyLensSwitch(requestedLens)
+                }
+            }
+            ACTION_TOGGLE_LENS -> {
+                if (_liveState.value.isRecording) {
+                    val nextLens = if (activeLens == CameraLensPreference.BACK) {
+                        CameraLensPreference.FRONT
+                    } else {
+                        CameraLensPreference.BACK
+                    }
+                    applyLensSwitch(nextLens)
+                }
+            }
+            ACTION_SET_PREVIEW_VISIBLE -> {
+                val visible = intent.getBooleanExtra(EXTRA_PREVIEW_VISIBLE, true)
+                currentSettings = currentSettings.copy(showVideoPreview = visible)
+                videoPipeline?.setPreviewEnabled(visible)
+            }
+            ACTION_STOP -> {
+                serviceScope.launch { stopSessionInternal() }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun applyLensSwitch(nextLens: CameraLensPreference) {
+        activeLens = nextLens
+        _liveState.update { it.copy(cameraLens = nextLens) }
+        serviceScope.launch { settingsRepository.setCameraLens(nextLens) }
+        if (activeMode.usesCamera) {
+            restartVideoPipeline()
+        } else {
+            updateNotification()
+        }
+    }
+
