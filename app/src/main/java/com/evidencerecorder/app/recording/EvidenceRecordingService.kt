@@ -232,3 +232,120 @@ class EvidenceRecordingService : Service() {
         }
     }
 
+    private fun beginSession(requestedMode: CaptureMode, requestedLens: CameraLensPreference) {
+        if (_liveState.value.isRecording) {
+            if (requestedMode != activeMode) {
+                transitionCaptureMode(requestedMode, thermalReason = null)
+            }
+            return
+        }
+
+        if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            CameraPreviewHub.clearRecordingTransitionFlag()
+            _liveState.update {
+                it.copy(
+                    captureMode = requestedMode,
+                    lastErrorBanner = "Microphone permission required"
+                )
+            }
+            stopSelf()
+            return
+        }
+
+        currentSettings = runBlocking(Dispatchers.IO) { settingsRepository.getSnapshot() }
+        activeLens = requestedLens
+        activeVideoProfile = currentSettings.videoProfile
+
+        val effectiveStartMode = if (requestedMode.usesCamera && hasPermission(Manifest.permission.CAMERA)) {
+            CaptureMode.VIDEO
+        } else {
+            CaptureMode.AUDIO
+        }
+        activeMode = effectiveStartMode
+
+        val promoted = promoteForeground(includeCamera = effectiveStartMode.usesCamera)
+        if (!promoted) {
+            activeMode = CaptureMode.AUDIO
+            CameraPreviewHub.clearRecordingTransitionFlag()
+            if (!promoteForeground(includeCamera = false)) {
+                _liveState.update { it.copy(lastErrorBanner = "Could not start recording service") }
+                stopSelf()
+                return
+            }
+        }
+
+        acquireWakeLock()
+        lowStorageNotified = false
+        currentPartNumber = 1
+        if (activeMode.usesCamera) {
+            orientationTracker?.start()
+        }
+
+        serviceScope.launch {
+            try {
+                settingsRepository.setLastCaptureMode(activeMode)
+                val baseDir = recordingsRepository.storageResolver.activeBaseFolder(currentSettings)
+                val storageStatus = thermalMonitor!!.evaluateFreeStorage(baseDir, currentSettings.lowStorageAlertGb)
+                if (storageStatus.mustStopSafely) {
+                    postAlertNotification("Storage Full", storageStatus.warningMessage ?: "Not enough free storage")
+                    _liveState.update {
+                        it.copy(
+                            isRecording = false,
+                            captureMode = activeMode,
+                            lowStorageWarning = storageStatus.warningMessage
+                        )
+                    }
+                    stopSessionInternal()
+                    return@launch
+                }
+
+                val startElapsed = SystemClock.elapsedRealtime()
+                _liveState.value = LiveRecordingState(
+                    isRecording = true,
+                    captureMode = activeMode,
+                    cameraLens = activeLens,
+                    audioProfile = currentSettings.audioProfile,
+                    videoProfile = activeVideoProfile,
+                    sessionStartedElapsedMs = startElapsed,
+                    segmentStartedElapsedMs = startElapsed,
+                    currentPartNumber = 1,
+                    lowStorageWarning = if (storageStatus.isLowSpaceWarning) storageStatus.warningMessage else null
+                )
+
+                thermalMonitor?.startThermalMonitoring()
+                startAudioPipeline()
+
+                if (activeMode.usesCamera) {
+                    awaitingFirstVideoKeyFrame = true
+                    startVideoPipeline()
+                } else {
+                    CameraPreviewHub.clearRecordingTransitionFlag()
+                }
+
+                startMonitoringTicker()
+                updateNotification()
+            } catch (e: Exception) {
+                CameraPreviewHub.clearRecordingTransitionFlag()
+                _liveState.update {
+                    it.copy(
+                        isRecording = false,
+                        captureMode = activeMode,
+                        lastErrorBanner = "Start failed: ${e.message}"
+                    )
+                }
+                stopSessionInternal()
+            }
+        }
+    }
+
+    private fun startAudioPipeline() {
+        val pipeline = AudioCapturePipeline(
+            context = this,
+            profile = currentSettings.audioProfile,
+            onFormatReady = { format ->
+                cachedAudioFormat = format
+                synchronized(segmentLock) {
+                    if (activeWriter == null && !awaitingFirstVideoKeyFrame) {
+                        openNewFileLocked(expectsVideo = false)
+                    } else {
+                        activeWriter?.configureAudioTrack(format)
