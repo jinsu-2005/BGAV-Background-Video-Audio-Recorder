@@ -349,3 +349,120 @@ class EvidenceRecordingService : Service() {
                         openNewFileLocked(expectsVideo = false)
                     } else {
                         activeWriter?.configureAudioTrack(format)
+                    }
+                }
+            },
+            onEncodedSample = { data, info ->
+                handleAudioSample(data, info)
+            },
+            onAudioLevel = { rms ->
+                _liveState.update { it.copy(audioLevelNormalized = rms) }
+            },
+            onCallInterruptionChanged = { interrupted, reason ->
+                _liveState.update {
+                    it.copy(
+                        audioInterruptedByCall = interrupted,
+                        lastErrorBanner = if (interrupted) reason else null
+                    )
+                }
+                updateNotification()
+            },
+            onError = { err ->
+                _liveState.update { it.copy(lastErrorBanner = err) }
+            }
+        )
+        audioPipeline = pipeline
+        pipeline.start()
+    }
+
+    private fun startVideoPipeline() {
+        stopVideoPipelineOnly()
+        orientationTracker?.start()
+        val pipeline = VideoCapturePipeline(
+            context = this,
+            videoProfile = activeVideoProfile,
+            codecPreference = currentSettings.videoCodec,
+            lensPreference = activeLens,
+            allowPreview = currentSettings.showVideoPreview,
+            initialDeviceClockwiseDegrees = DeviceOrientationTracker.latestClockwiseDegrees,
+            onFormatReady = { format, codecLabel, rotation ->
+                cachedVideoFormat = format
+                activeVideoCodecLabel = codecLabel
+                cachedVideoRotation = rotation
+                _liveState.update { it.copy(activeVideoCodecLabel = codecLabel) }
+            },
+            onEncodedSample = { data, info ->
+                handleVideoSample(data, info)
+            },
+            onError = { err ->
+                _liveState.update { it.copy(lastErrorBanner = err) }
+                if (_liveState.value.isRecording && activeMode.usesCamera) {
+                    transitionCaptureMode(CaptureMode.AUDIO, thermalReason = err)
+                }
+            }
+        )
+        videoPipeline = pipeline
+        pipeline.start()
+    }
+
+    private fun stopVideoPipelineOnly() {
+        val old = videoPipeline
+        videoPipeline = null
+        cachedVideoFormat = null
+        old?.stop()
+    }
+
+    private fun handleAudioSample(data: ByteBuffer, info: MediaCodec.BufferInfo) {
+        var writerToClose: DirectSegmentWriter? = null
+        synchronized(segmentLock) {
+            val current = activeWriter
+            if (current == null) {
+                if (cachedAudioFormat != null && !awaitingFirstVideoKeyFrame) {
+                    openNewFileLocked(expectsVideo = false)
+                }
+            } else if (!current.expectsVideoTrack && pendingRotation) {
+                pendingRotation = false
+                writerToClose = current
+                openNewFileLocked(expectsVideo = false)
+            }
+            activeWriter?.writeAudioSample(data, info)
+        }
+        writerToClose?.let { finalizeWriterAsync(it) }
+    }
+
+    private fun handleVideoSample(data: ByteBuffer, info: MediaCodec.BufferInfo) {
+        val isKeyFrame = (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+        var writerToClose: DirectSegmentWriter? = null
+
+        synchronized(segmentLock) {
+            if (awaitingFirstVideoKeyFrame) {
+                if (!isKeyFrame || cachedAudioFormat == null || cachedVideoFormat == null) return
+                awaitingFirstVideoKeyFrame = false
+                pendingRotation = false
+                writerToClose = activeWriter
+                openNewFileLocked(expectsVideo = true)
+            } else if (pendingRotation && isKeyFrame) {
+                pendingRotation = false
+                writerToClose = activeWriter
+                openNewFileLocked(expectsVideo = true)
+            }
+            activeWriter?.writeVideoSample(data, info)
+        }
+
+        writerToClose?.let { finalizeWriterAsync(it) }
+    }
+
+    private fun openNewFileLocked(expectsVideo: Boolean) {
+        val audioFmt = cachedAudioFormat ?: return
+        val videoFmt = if (expectsVideo) cachedVideoFormat else null
+        if (expectsVideo && videoFmt == null) return
+
+        val tag = if (expectsVideo) activeVideoProfile.fileTag else ""
+        val target = recordingsRepository.storageResolver.createOutputTarget(
+            settings = currentSettings,
+            isVideo = expectsVideo,
+            qualityTag = tag
+        )
+        val writer = DirectSegmentWriter(target, expectsVideoTrack = expectsVideo)
+        writer.configureAudioTrack(audioFmt)
+        if (expectsVideo && videoFmt != null) {
