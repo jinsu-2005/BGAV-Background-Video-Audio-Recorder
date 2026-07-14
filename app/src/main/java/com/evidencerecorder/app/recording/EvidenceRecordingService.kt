@@ -466,3 +466,120 @@ class EvidenceRecordingService : Service() {
         val writer = DirectSegmentWriter(target, expectsVideoTrack = expectsVideo)
         writer.configureAudioTrack(audioFmt)
         if (expectsVideo && videoFmt != null) {
+            writer.configureVideoTrack(videoFmt, cachedVideoRotation)
+        }
+
+        activeWriter = writer
+        val partNum = currentPartNumber++
+        _liveState.update {
+            it.copy(
+                currentFileName = target.displayName,
+                currentPartNumber = partNum,
+                segmentStartedElapsedMs = SystemClock.elapsedRealtime()
+            )
+        }
+    }
+
+    private fun finalizeWriterAsync(writer: DirectSegmentWriter) {
+        serviceScope.launch {
+            val metrics = writer.closeAndCollectMetrics()
+            if (metrics.sampleCount > 0L && metrics.bytesWritten > 0L) {
+                val mime = if (metrics.isVideo) "video/mp4" else "audio/mp4"
+                metrics.outputFile?.let { recordingsRepository.notifyMediaScanner(it, mime) }
+                recordingsRepository.refresh()
+            } else {
+                metrics.target.deleteOutput()
+            }
+        }
+    }
+
+    private fun transitionCaptureMode(targetMode: CaptureMode, thermalReason: String?) {
+        if (targetMode == activeMode) return
+
+        if (targetMode.usesCamera) {
+            if (!hasPermission(Manifest.permission.CAMERA)) {
+                _liveState.update { it.copy(lastErrorBanner = "Camera permission needed") }
+                return
+            }
+            if (!promoteForeground(includeCamera = true)) {
+                _liveState.update { it.copy(lastErrorBanner = "Open app to switch to camera") }
+                return
+            }
+        }
+
+        activeMode = targetMode
+        _liveState.update {
+            it.copy(
+                captureMode = targetMode,
+                videoProfile = activeVideoProfile,
+                lastErrorBanner = thermalReason
+            )
+        }
+
+        serviceScope.launch {
+            if (thermalReason == null) {
+                settingsRepository.setLastCaptureMode(targetMode)
+            }
+            if (targetMode.usesCamera) {
+                awaitingFirstVideoKeyFrame = true
+                startVideoPipeline()
+            } else {
+                awaitingFirstVideoKeyFrame = false
+                orientationTracker?.stop()
+                stopVideoPipelineOnly()
+                var writerToClose: DirectSegmentWriter? = null
+                synchronized(segmentLock) {
+                    val cur = activeWriter
+                    if (cur != null && cur.expectsVideoTrack) {
+                        writerToClose = cur
+                        openNewFileLocked(expectsVideo = false)
+                    }
+                }
+                writerToClose?.let { finalizeWriterAsync(it) }
+                promoteForeground(includeCamera = false)
+            }
+            updateNotification()
+        }
+    }
+
+    private fun restartVideoPipeline() {
+        serviceScope.launch {
+            awaitingFirstVideoKeyFrame = true
+            startVideoPipeline()
+            updateNotification()
+        }
+    }
+
+    private fun handleThermalChange(status: Int, label: String) {
+        _liveState.update { it.copy(thermalStatusLabel = label) }
+        if (!_liveState.value.isRecording || !activeMode.usesCamera) return
+
+        if (status >= PowerManager.THERMAL_STATUS_CRITICAL) {
+            postAlertNotification("Thermal Protection", "Device is hot — switched to Audio to keep recording.")
+            transitionCaptureMode(CaptureMode.AUDIO, thermalReason = "Hot device — switched to Audio")
+        } else if (status == PowerManager.THERMAL_STATUS_SEVERE && activeVideoProfile.targetFps > 8) {
+            activeVideoProfile = VideoQualityProfile.POCKET_720P_8FPS
+            _liveState.update {
+                it.copy(
+                    videoProfile = activeVideoProfile,
+                    lastErrorBanner = "Warm device — stepped down to 720p 8fps"
+                )
+            }
+            restartVideoPipeline()
+        }
+    }
+
+    private fun startMonitoringTicker() {
+        tickerJob?.cancel()
+        tickerJob = serviceScope.launch {
+            var tickCount = 0
+            while (isActive && _liveState.value.isRecording) {
+                delay(1_000L)
+                tickCount++
+                val state = _liveState.value
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val segElapsed = nowElapsed - state.segmentStartedElapsedMs
+
+                val currentBytes = synchronized(segmentLock) {
+                    activeWriter?.currentBytesWritten() ?: 0L
+                }
