@@ -583,3 +583,120 @@ class EvidenceRecordingService : Service() {
                 val currentBytes = synchronized(segmentLock) {
                     activeWriter?.currentBytesWritten() ?: 0L
                 }
+                _liveState.update { it.copy(currentFileBytes = currentBytes) }
+
+                val splitMinutes = currentSettings.autoSplitInterval.minutes
+                if (splitMinutes > 0 &&
+                    segElapsed >= splitMinutes * 60_000L &&
+                    !pendingRotation &&
+                    !awaitingFirstVideoKeyFrame
+                ) {
+                    pendingRotation = true
+                    if (activeMode.usesCamera) {
+                        videoPipeline?.requestImmediateKeyFrame()
+                    }
+                }
+
+                // Update file size in notification every 4s while native chronometer ticks every second at zero CPU!
+                if (tickCount % 4 == 0) {
+                    updateNotification()
+                }
+
+                if (tickCount % 10 == 0) {
+                    val baseDir = recordingsRepository.storageResolver.activeBaseFolder(currentSettings)
+                    val status = thermalMonitor!!.evaluateFreeStorage(baseDir, currentSettings.lowStorageAlertGb)
+                    _liveState.update { it.copy(lowStorageWarning = status.warningMessage) }
+                    if (status.mustStopSafely) {
+                        postAlertNotification("Storage Full", status.warningMessage ?: "Recording saved safely.")
+                        stopSessionInternal()
+                        return@launch
+                    } else if (status.isLowSpaceWarning && !lowStorageNotified) {
+                        lowStorageNotified = true
+                        postAlertNotification("Low Storage Alert", status.warningMessage ?: "Device storage is low.")
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun stopSessionInternal() {
+        tickerJob?.cancel()
+        tickerJob = null
+        thermalMonitor?.stopThermalMonitoring()
+        orientationTracker?.stop()
+        awaitingFirstVideoKeyFrame = false
+        pendingRotation = false
+
+        stopVideoPipelineOnly()
+        CameraPreviewHub.clearRecordingTransitionFlag()
+        audioPipeline?.stop()
+        audioPipeline = null
+
+        val finalWriter = synchronized(segmentLock) {
+            val w = activeWriter
+            activeWriter = null
+            w
+        }
+        if (finalWriter != null) {
+            val metrics = finalWriter.closeAndCollectMetrics()
+            if (metrics.sampleCount > 0L && metrics.bytesWritten > 0L) {
+                val mime = if (metrics.isVideo) "video/mp4" else "audio/mp4"
+                metrics.outputFile?.let { recordingsRepository.notifyMediaScanner(it, mime) }
+            } else {
+                metrics.target.deleteOutput()
+            }
+        }
+
+        recordingsRepository.refresh()
+        // CRITICAL: preserve captureMode & cameraLens so Video -> Stop -> Record ALWAYS stays on Video!
+        _liveState.value = LiveRecordingState(
+            isRecording = false,
+            captureMode = activeMode,
+            cameraLens = activeLens,
+            audioProfile = currentSettings.audioProfile,
+            videoProfile = activeVideoProfile
+        )
+
+        releaseWakeLock()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun promoteForeground(includeCamera: Boolean): Boolean {
+        val serviceType = if (includeCamera) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        }
+        return try {
+            ServiceCompat.startForeground(
+                this,
+                AppBranding.FOREGROUND_NOTIFICATION_ID,
+                buildNotification(),
+                serviceType
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun updateNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(AppBranding.FOREGROUND_NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun postAlertNotification(title: String, text: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notif = NotificationCompat.Builder(this, AppBranding.NOTIFICATION_CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_bgav)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(AppBranding.ALERT_NOTIFICATION_ID, notif)
+    }
+
+    private fun buildNotification(): Notification {
+        val state = _liveState.value
