@@ -700,3 +700,120 @@ class EvidenceRecordingService : Service() {
 
     private fun buildNotification(): Notification {
         val state = _liveState.value
+        val elapsedMs = if (state.sessionStartedElapsedMs > 0L) {
+            (SystemClock.elapsedRealtime() - state.sessionStartedElapsedMs).coerceAtLeast(0L)
+        } else 0L
+        val chronometerBaseWallMs = System.currentTimeMillis() - elapsedMs
+
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            10,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getService(
+            this,
+            11,
+            Intent(this, EvidenceRecordingService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (activeMode.usesCamera) {
+            "BGAV • Video (${activeVideoProfile.shortChip} • ${activeLens.label})"
+        } else {
+            "BGAV • Audio (${currentSettings.audioProfile.shortChip})"
+        }
+
+        val filePart = state.currentFileName.ifBlank { "Initializing stream…" }
+        val sizePart = if (state.currentFileBytes > 0L) " • ${formatBytesCompact(state.currentFileBytes)}" else ""
+        val pausePart = if (state.audioInterruptedByCall) " • Mic paused (call)" else ""
+        val subtitle = "$filePart$sizePart$pausePart"
+
+        val builder = NotificationCompat.Builder(this, AppBranding.NOTIFICATION_CHANNEL_RECORDING)
+            .setSmallIcon(R.drawable.ic_stat_bgav)
+            .setContentTitle(title)
+            .setContentText(subtitle)
+            .setSubText(AppBranding.APP_SHORT_NAME)
+            .setWhen(chronometerBaseWallMs)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setColor(0xFFDC2626.toInt())
+            .setColorized(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppIntent)
+
+        builder.addAction(0, "Stop", stopIntent)
+
+        if (activeMode.usesCamera) {
+            val flipLensIntent = PendingIntent.getService(
+                this,
+                14,
+                Intent(this, EvidenceRecordingService::class.java).apply {
+                    action = ACTION_TOGGLE_LENS
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val audioOnlyIntent = PendingIntent.getService(
+                this,
+                12,
+                Intent(this, EvidenceRecordingService::class.java).apply {
+                    action = ACTION_SET_MODE
+                    putExtra(EXTRA_CAPTURE_MODE, CaptureMode.AUDIO.name)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Flip Camera", flipLensIntent)
+            builder.addAction(0, "Audio Only", audioOnlyIntent)
+        } else {
+            val videoViaActivity = PendingIntent.getActivity(
+                this,
+                13,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_START_VIDEO_FROM_EXTERNAL, true)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Switch to Video", videoViaActivity)
+            builder.addAction(0, "Open BGAV", openAppIntent)
+        }
+
+        return builder.build()
+    }
+
+    private fun hasPermission(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun acquireWakeLock() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BGAV::ActiveSession").apply {
+            setReferenceCounted(false)
+            acquire(12 * 60 * 60 * 1000L)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
+    }
+
+    override fun onDestroy() {
+        if (_liveState.value.isRecording) {
+            runBlocking(Dispatchers.IO) { stopSessionInternal() }
+        }
+        orientationTracker?.stop()
+        releaseWakeLock()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+}
