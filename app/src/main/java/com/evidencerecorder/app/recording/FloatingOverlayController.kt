@@ -121,3 +121,126 @@ class FloatingOverlayController(
             }
         }
     }
+
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        mainHandler.post {
+            appInBackground = !inForeground
+            if (inForeground) {
+                menuExpanded = false
+                dismissedForCurrentBackgroundVisit = false
+            }
+            syncVisibilityAndAppearance()
+        }
+    }
+
+    private fun syncVisibilityAndAppearance() {
+        val shouldShow = appInBackground &&
+            !dismissedForCurrentBackgroundVisit &&
+            latestSettings.floatingButtonEnabled &&
+            Settings.canDrawOverlays(context)
+
+        if (!shouldShow) {
+            removeOverlay()
+            return
+        }
+
+        if (rootContainer == null) {
+            attachOverlay()
+        } else {
+            val sizePx = dpToPx(latestSettings.floatingButtonSizeDp)
+            bubbleView?.let { bv ->
+                val lp = bv.layoutParams
+                if (lp.width != sizePx || lp.height != sizePx) {
+                    lp.width = sizePx
+                    lp.height = sizePx
+                    bv.layoutParams = lp
+                }
+                bv.setRecordingState(
+                    recording = latestLiveState.isRecording,
+                    isVideo = latestLiveState.captureMode.usesCamera,
+                    animated = latestSettings.floatingButtonAnimated
+                )
+            }
+            rootContainer?.let { rc ->
+                layoutParams?.let { params ->
+                    try {
+                        windowManager.updateViewLayout(rc, params)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
+    private fun attachOverlay() {
+        val sizePx = dpToPx(latestSettings.floatingButtonSizeDp)
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            alpha = 1f
+        }
+
+        val bubble = FloatingBubbleCanvasView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+            setRecordingState(
+                recording = latestLiveState.isRecording,
+                isVideo = latestLiveState.captureMode.usesCamera,
+                animated = latestSettings.floatingButtonAnimated
+            )
+        }
+
+        val timerBadge = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(dpToPx(9), dpToPx(5), dpToPx(9), dpToPx(5))
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(14).toFloat()
+                setColor(Color.parseColor("#E67F1D1D"))
+                setStroke(dpToPx(1), Color.parseColor("#FFEF4444"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dpToPx(6)
+            }
+            setOnClickListener {
+                wakeOpacity()
+                toggleMenu()
+            }
+        }
+
+        val menu = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dpToPx(6), dpToPx(5), dpToPx(6), dpToPx(5))
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(24).toFloat()
+                setColor(Color.parseColor("#F00B1120"))
+                setStroke(dpToPx(1), Color.parseColor("#4494A3B8"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dpToPx(8)
+            }
+        }
+
+        container.addView(bubble)
+        container.addView(timerBadge)
+        container.addView(menu)
+
+        val metrics = context.resources.displayMetrics
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dpToPx(12)
