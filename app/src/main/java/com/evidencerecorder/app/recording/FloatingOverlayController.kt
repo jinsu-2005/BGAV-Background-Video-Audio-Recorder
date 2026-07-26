@@ -244,3 +244,126 @@ class FloatingOverlayController(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dpToPx(12)
+            y = (metrics.heightPixels * 0.38f).toInt()
+        }
+
+        attachDragAndTapListener(bubble, params)
+
+        rootContainer = container
+        bubbleView = bubble
+        liveTimerChip = timerBadge
+        actionMenuContainer = menu
+        layoutParams = params
+
+        rebuildActionMenuButtons()
+
+        try {
+            windowManager.addView(container, params)
+            if (latestLiveState.isRecording) {
+                startOverlayTimerLoop()
+            }
+            scheduleIdleDim()
+        } catch (_: Exception) {
+            rootContainer = null
+            bubbleView = null
+            liveTimerChip = null
+            actionMenuContainer = null
+            layoutParams = null
+        }
+    }
+
+    private fun attachDragAndTapListener(bubble: View, params: WindowManager.LayoutParams) {
+        var initialX = 0
+        var initialY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var moved = false
+        val slop = dpToPx(8)
+
+        bubble.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    wakeOpacity()
+                    initialX = params.x
+                    initialY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+                    if (abs(dx) > slop || abs(dy) > slop) moved = true
+                    if (moved) {
+                        val metrics = context.resources.displayMetrics
+                        params.x = (initialX + dx).coerceIn(0, metrics.widthPixels - v.width)
+                        params.y = (initialY + dy).coerceIn(dpToPx(36), metrics.heightPixels - v.height - dpToPx(48))
+                        rootContainer?.let { rc ->
+                            try {
+                                windowManager.updateViewLayout(rc, params)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        toggleMenu()
+                    } else {
+                        if (latestSettings.floatingButtonAnimated) {
+                            snapToNearestEdge(params, v.width)
+                        }
+                        scheduleIdleDim()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun toggleMenu() {
+        menuExpanded = !menuExpanded
+        rebuildActionMenuButtons()
+        updateActionMenuVisibility()
+        mainHandler.removeCallbacks(autoCollapseRunnable)
+        if (menuExpanded) {
+            wakeOpacity()
+            mainHandler.postDelayed(autoCollapseRunnable, 4_500L)
+        } else {
+            scheduleIdleDim()
+        }
+    }
+
+    private fun wakeOpacity() {
+        mainHandler.removeCallbacks(idleDimRunnable)
+        rootContainer?.animate()?.cancel()
+        rootContainer?.alpha = 1f
+    }
+
+    private fun scheduleIdleDim() {
+        mainHandler.removeCallbacks(idleDimRunnable)
+        if (!menuExpanded) {
+            mainHandler.postDelayed(idleDimRunnable, 2_500L)
+        }
+    }
+
+    private fun startOverlayTimerLoop() {
+        mainHandler.removeCallbacks(timerTickRunnable)
+        if (rootContainer != null && latestLiveState.isRecording) {
+            mainHandler.post(timerTickRunnable)
+        }
+    }
+
+    private fun stopOverlayTimerLoop() {
+        mainHandler.removeCallbacks(timerTickRunnable)
+        liveTimerChip?.visibility = View.GONE
+    }
+
+    private fun snapToNearestEdge(params: WindowManager.LayoutParams, bubbleWidth: Int) {
+        val screenW = context.resources.displayMetrics.widthPixels
+        val margin = dpToPx(10)
+        val targetX = if (params.x + bubbleWidth / 2 < screenW / 2) margin else (screenW - bubbleWidth - margin)
