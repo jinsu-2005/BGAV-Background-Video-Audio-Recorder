@@ -367,3 +367,126 @@ class FloatingOverlayController(
         val screenW = context.resources.displayMetrics.widthPixels
         val margin = dpToPx(10)
         val targetX = if (params.x + bubbleWidth / 2 < screenW / 2) margin else (screenW - bubbleWidth - margin)
+        val startX = params.x
+        ValueAnimator.ofInt(startX, targetX).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                params.x = anim.animatedValue as Int
+                rootContainer?.let { rc ->
+                    try {
+                        windowManager.updateViewLayout(rc, params)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            start()
+        }
+    }
+
+    private fun rebuildActionMenuButtons() {
+        val menu = actionMenuContainer ?: return
+        menu.removeAllViews()
+
+        if (latestLiveState.isRecording) {
+            menu.addView(createPillChip("Stop", Color.parseColor("#DC2626")) {
+                EvidenceRecordingService.stopRecording(context)
+                collapseMenu()
+            })
+            if (latestLiveState.captureMode.usesCamera) {
+                menu.addView(createPillChip("Flip", Color.parseColor("#1D4ED8")) {
+                    EvidenceRecordingService.toggleCameraLens(context)
+                    collapseMenu()
+                })
+                menu.addView(createPillChip("Audio", Color.parseColor("#0F766E")) {
+                    EvidenceRecordingService.switchCaptureMode(context, CaptureMode.AUDIO)
+                    collapseMenu()
+                })
+            } else {
+                menu.addView(createPillChip("Video", Color.parseColor("#2563EB")) {
+                    openMainApp(startVideo = true)
+                    collapseMenu()
+                })
+            }
+            menu.addView(createPillChip("Open", Color.parseColor("#334155")) {
+                openMainApp(startVideo = false)
+                collapseMenu()
+            })
+        } else {
+            menu.addView(createPillChip("Audio", Color.parseColor("#0F766E")) {
+                EvidenceRecordingService.startRecording(
+                    context,
+                    CaptureMode.AUDIO,
+                    latestSettings.cameraLens
+                )
+                collapseMenu()
+            })
+            menu.addView(createPillChip("Video", Color.parseColor("#2563EB")) {
+                openMainApp(startVideo = true)
+                collapseMenu()
+            })
+            menu.addView(createPillChip("Open", Color.parseColor("#334155")) {
+                openMainApp(startVideo = false)
+                collapseMenu()
+            })
+            menu.addView(createPillChip("✕", Color.parseColor("#1E293B")) {
+                dismissedForCurrentBackgroundVisit = true
+                removeOverlay()
+            })
+        }
+    }
+
+    private fun createPillChip(label: String, bgColor: Int, onClick: () -> Unit): TextView {
+        return TextView(context).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(dpToPx(11), dpToPx(6), dpToPx(11), dpToPx(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(16).toFloat()
+                setColor(bgColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dpToPx(3)
+                marginEnd = dpToPx(3)
+            }
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onClick()
+            }
+        }
+    }
+
+    private fun openMainApp(startVideo: Boolean) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (startVideo) {
+                putExtra(MainActivity.EXTRA_START_VIDEO_FROM_EXTERNAL, true)
+            }
+        }
+        context.startActivity(intent)
+    }
+
+    private fun collapseMenu() {
+        menuExpanded = false
+        mainHandler.removeCallbacks(autoCollapseRunnable)
+        updateActionMenuVisibility()
+        scheduleIdleDim()
+    }
+
+    private fun updateActionMenuVisibility() {
+        actionMenuContainer?.visibility = if (menuExpanded) View.VISIBLE else View.GONE
+        if (latestLiveState.isRecording) {
+            liveTimerChip?.visibility = if (menuExpanded) View.GONE else View.VISIBLE
+        } else {
+            liveTimerChip?.visibility = View.GONE
+        }
+    }
+
+    private fun removeOverlay() {
+        mainHandler.removeCallbacks(autoCollapseRunnable)
+        mainHandler.removeCallbacks(idleDimRunnable)
