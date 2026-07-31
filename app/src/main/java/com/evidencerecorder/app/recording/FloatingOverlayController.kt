@@ -490,3 +490,127 @@ class FloatingOverlayController(
     private fun removeOverlay() {
         mainHandler.removeCallbacks(autoCollapseRunnable)
         mainHandler.removeCallbacks(idleDimRunnable)
+        stopOverlayTimerLoop()
+        bubbleView?.stopAnimator()
+        rootContainer?.let { rc ->
+            try {
+                windowManager.removeView(rc)
+            } catch (_: Exception) {
+            }
+        }
+        rootContainer = null
+        bubbleView = null
+        liveTimerChip = null
+        actionMenuContainer = null
+        layoutParams = null
+        menuExpanded = false
+    }
+
+    private fun dpToPx(dp: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), context.resources.displayMetrics).toInt()
+
+    private fun formatCompactClock(totalSec: Long): String {
+        val m = totalSec / 60
+        val s = totalSec % 60
+        return String.format(Locale.US, "%02d:%02d", m, s)
+    }
+
+    private class FloatingBubbleCanvasView(context: Context) : View(context) {
+        private var isRecording: Boolean = false
+        private var isVideoMode: Boolean = false
+        private var animatedEnabled: Boolean = true
+        private var pulseProgress: Float = 0f
+        private var pulseAnimator: ValueAnimator? = null
+
+        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.parseColor("#F00B1120")
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
+            color = Color.parseColor("#DDE2E8F0")
+        }
+        private val lensArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.parseColor("#38BDF8")
+        }
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.parseColor("#EF4444")
+        }
+        private val rectBuf = RectF()
+
+        fun setRecordingState(recording: Boolean, isVideo: Boolean, animated: Boolean) {
+            isRecording = recording
+            isVideoMode = isVideo
+            animatedEnabled = animated
+            if (recording && animated) {
+                startAnimator()
+            } else {
+                stopAnimator()
+                pulseProgress = 0f
+            }
+            invalidate()
+        }
+
+        private fun startAnimator() {
+            if (pulseAnimator?.isRunning == true) return
+            pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1_050L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                addUpdateListener {
+                    pulseProgress = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        fun stopAnimator() {
+            pulseAnimator?.cancel()
+            pulseAnimator = null
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = (minOf(width, height) / 2f) - 3f
+
+            if (isRecording && animatedEnabled) {
+                haloPaint.color = Color.argb((50 + (pulseProgress * 85).toInt()), 239, 68, 68)
+                canvas.drawCircle(cx, cy, radius, haloPaint)
+            }
+
+            val innerR = radius * 0.84f
+            canvas.drawCircle(cx, cy, innerR, bgPaint)
+            ringPaint.color = if (isRecording) {
+                Color.parseColor("#FF4D4F")
+            } else {
+                Color.parseColor("#DCE2E8F0")
+            }
+            canvas.drawCircle(cx, cy, innerR, ringPaint)
+
+            if (!isRecording || isVideoMode) {
+                val arcR = innerR * 0.66f
+                rectBuf.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
+                lensArcPaint.color = if (isRecording) Color.parseColor("#99FCA5A5") else Color.parseColor("#CC38BDF8")
+                canvas.drawArc(rectBuf, 205f, 75f, false, lensArcPaint)
+            }
+
+            if (isRecording) {
+                val half = innerR * 0.40f
+                rectBuf.set(cx - half, cy - half, cx + half, cy + half)
+                corePaint.color = Color.parseColor("#FF4D4F")
+                canvas.drawRoundRect(rectBuf, half * 0.36f, half * 0.36f, corePaint)
+            } else {
+                corePaint.color = Color.parseColor("#EF4444")
+                canvas.drawCircle(cx, cy, innerR * 0.44f, corePaint)
+            }
+        }
+    }
+}
