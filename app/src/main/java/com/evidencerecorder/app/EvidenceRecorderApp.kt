@@ -44,3 +44,49 @@ class EvidenceRecorderApp : Application() {
             object : ActivityLifecycleCallbacks {
                 override fun onActivityStarted(activity: Activity) {
                     startedActivityCount++
+                    if (startedActivityCount == 1) {
+                        container.floatingOverlayController.onAppForegroundChanged(inForeground = true)
+                    }
+                }
+
+                override fun onActivityStopped(activity: Activity) {
+                    startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+                    if (startedActivityCount == 0) {
+                        container.floatingOverlayController.onAppForegroundChanged(inForeground = false)
+                    }
+                }
+
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityResumed(activity: Activity) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            }
+        )
+    }
+
+    private fun createNotificationChannels() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val recordingChannel = NotificationChannel(
+            AppBranding.NOTIFICATION_CHANNEL_RECORDING,
+            getString(R.string.notification_channel_recording_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.notification_channel_recording_desc)
+            setShowBadge(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+
+        val alertsChannel = NotificationChannel(
+            AppBranding.NOTIFICATION_CHANNEL_ALERTS,
+            getString(R.string.notification_channel_alerts_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = getString(R.string.notification_channel_alerts_desc)
+        }
+
+        nm.createNotificationChannel(recordingChannel)
+        nm.createNotificationChannel(alertsChannel)
+    }
+}
