@@ -69,3 +69,74 @@ object AppTheme {
         @Composable
         get() = LocalIsDarkTheme.current
 }
+
+private val FallbackDarkColorScheme = darkColorScheme(
+    primary = Color(0xFF6BA4FF),
+    onPrimary = Color(0xFF00296B),
+    primaryContainer = Color(0xFF1A3A6E),
+    onPrimaryContainer = Color(0xFFD8E6FF),
+    secondary = Color(0xFF8AB4F8),
+    onSecondary = Color(0xFF07254E),
+    secondaryContainer = Color(0xFF1F2A3C),
+    onSecondaryContainer = Color(0xFFE2ECF9),
+    tertiary = Color(0xFF5EEAD4),
+    onTertiary = Color(0xFF003731),
+    background = Color(0xFF0C0F14),
+    onBackground = Color(0xFFF1F5FA),
+    surface = Color(0xFF10141C),
+    onSurface = Color(0xFFF1F5FA),
+    surfaceVariant = Color(0xFF1C222E),
+    onSurfaceVariant = Color(0xFF9AA5B8),
+    surfaceContainerLowest = Color(0xFF080A0E),
+    surfaceContainerLow = Color(0xFF151A23),
+    surfaceContainer = Color(0xFF1A202B),
+    surfaceContainerHigh = Color(0xFF222937),
+    surfaceContainerHighest = Color(0xFF2B3445),
+    outline = Color(0xFF394457),
+    outlineVariant = Color(0xFF252D3D),
+    error = Color(0xFFFF6B6B),
+    onError = Color(0xFF4A0A0D),
+    errorContainer = Color(0xFF3E161B),
+    onErrorContainer = Color(0xFFFFD6D9)
+)
+
+private val FallbackLightColorScheme = lightColorScheme(
+    primary = Color(0xFF2563EB),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDBEAFE),
+    onPrimaryContainer = Color(0xFF0F2B6B),
+    secondary = Color(0xFF3B5A8C),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6EEF9),
+    onSecondaryContainer = Color(0xFF162C4F),
+    tertiary = Color(0xFF0F766E),
+    onTertiary = Color.White,
+    background = Color(0xFFF6F8FC),
+    onBackground = Color(0xFF111827),
+    surface = Color(0xFFF6F8FC),
+    onSurface = Color(0xFF111827),
+    surfaceVariant = Color(0xFFE8EDF5),
+    onSurfaceVariant = Color(0xFF526074),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFEEF2F8),
+    surfaceContainerHigh = Color(0xFFE4EAF3),
+    surfaceContainerHighest = Color(0xFFD9E1EE),
+    outline = Color(0xFF94A3B8),
+    outlineVariant = Color(0xFFD5DCE8),
+    error = Color(0xFFDC2626),
+    onError = Color.White,
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D)
+)
+
+private val AppTypography = Typography(
+    headlineMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp
+    ),
+    headlineSmall = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
