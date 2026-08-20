@@ -75,3 +75,80 @@ fun Modifier.tactileClick(
             scaleY = scale
         }
         .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = {
+                hapticType?.let { haptic.performHapticFeedback(it) }
+                onClick()
+            }
+        )
+}
+
+/**
+ * Custom dual Audio + Video capture glyph for the Record dock tab & BGAV brand headers:
+ * combines an optical camera lens bezel, inner lens sheen arc, symmetric acoustic wave bars,
+ * and an active record core so it represents BOTH Audio and Video (never a plain mic icon).
+ */
+@Composable
+fun BgavDualCaptureGlyph(
+    tint: Color,
+    accentTint: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val outerR = minOf(w, h) * 0.42f
+        val strokeW = (minOf(w, h) * 0.095f).coerceAtLeast(1.8f)
+
+        // Outer camera lens ring
+        drawCircle(
+            color = tint,
+            radius = outerR,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+
+        // Subtle optical reflection arc
+        val arcR = outerR * 0.66f
+        drawArc(
+            color = tint.copy(alpha = 0.75f),
+            startAngle = 205f,
+            sweepAngle = 72f,
+            useCenter = false,
+            topLeft = Offset(cx - arcR, cy - arcR),
+            size = Size(arcR * 2f, arcR * 2f),
+            style = Stroke(width = strokeW * 0.75f, cap = StrokeCap.Round)
+        )
+
+        // Symmetric left/right acoustic audio wave bars inside the lens frame
+        val waveXOffset = outerR * 0.56f
+        val waveHalfH = outerR * 0.28f
+        drawLine(
+            color = tint,
+            start = Offset(cx - waveXOffset, cy - waveHalfH),
+            end = Offset(cx - waveXOffset, cy + waveHalfH),
+            strokeWidth = strokeW * 0.85f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(cx + waveXOffset, cy - waveHalfH),
+            end = Offset(cx + waveXOffset, cy + waveHalfH),
+            strokeWidth = strokeW * 0.85f,
+            cap = StrokeCap.Round
+        )
+
+        // Active central record core
+        drawCircle(
+            color = accentTint,
+            radius = outerR * 0.34f,
+            center = Offset(cx, cy)
+        )
+    }
+}
+
+/**
