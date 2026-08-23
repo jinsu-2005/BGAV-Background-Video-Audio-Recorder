@@ -152,3 +152,80 @@ fun BgavDualCaptureGlyph(
 }
 
 /**
+ * Distinct Rear (`CameraRear`) vs Front (`CameraFront`) camera toggle button with
+ * smooth 3D Y-axis 180-degree spring flip animation.
+ */
+@Composable
+fun CameraLensFlipButton(
+    lens: CameraLensPreference,
+    enabled: Boolean = true,
+    onFlip: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var flipStep by remember { mutableIntStateOf(0) }
+    val rotationY by animateFloatAsState(
+        targetValue = flipStep * 180f,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = 340f
+        ),
+        label = "camera3DFlip"
+    )
+
+    val normalizedAngle = ((rotationY % 360f) + 360f) % 360f
+    val counterFlip = if (normalizedAngle in 90f..270f) 180f else 0f
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(72.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(54.dp)
+                .semantics {
+                    contentDescription = "Switch camera"
+                    role = Role.Button
+                }
+                .graphicsLayer {
+                    this.rotationY = rotationY
+                    cameraDistance = 12f * density
+                }
+                .clip(CircleShape)
+                .tactileClick(enabled = enabled) {
+                    flipStep++
+                    onFlip()
+                },
+            color = colors.primaryContainer,
+            shape = CircleShape
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.graphicsLayer { this.rotationY = counterFlip }
+            ) {
+                AnimatedContent(
+                    targetState = lens,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "lensIconSwap"
+                ) { currentLens ->
+                    Icon(
+                        imageVector = if (currentLens == CameraLensPreference.FRONT) {
+                            Icons.Rounded.CameraFront
+                        } else {
+                            Icons.Rounded.CameraRear
+                        },
+                        contentDescription = null,
+                        tint = colors.onPrimaryContainer,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = lens.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
