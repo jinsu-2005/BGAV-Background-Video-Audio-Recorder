@@ -52,3 +52,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedLens = MutableStateFlow(CameraLensPreference.BACK)
     val selectedLens: StateFlow<CameraLensPreference> = _selectedLens.asStateFlow()
 
+    private val _uiMessage = MutableStateFlow<String?>(null)
+    val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
+
+    private val _encoderReport = MutableStateFlow<EncoderCapabilityReport?>(null)
+    val encoderReport: StateFlow<EncoderCapabilityReport?> = _encoderReport.asStateFlow()
+
+    init {
+        // Keep cold start fast: restore persisted capture mode & lens, scan folders & codecs on IO
+        viewModelScope.launch(Dispatchers.IO) {
+            val snap = settingsRepo.getSnapshot()
+            _selectedLens.value = snap.cameraLens
+            _selectedModeBeforeStart.value = if (liveRecordingState.value.isRecording) {
+                liveRecordingState.value.captureMode
+            } else {
+                snap.lastCaptureMode
+            }
+            recordingsRepo.refresh()
+            _encoderReport.value = runCatching { CodecCapabilityInspector.inspect() }.getOrNull()
+        }
+
+        // Keep selected mode & lens synchronized whenever background service transitions modes or flips lens
+        viewModelScope.launch {
+            liveRecordingState.collect { st ->
+                if (st.isRecording) {
+                    _selectedModeBeforeStart.value = st.captureMode
+                    _selectedLens.value = st.cameraLens
+                }
+            }
+        }
+    }
+
+    fun refreshRecordings() {
+        viewModelScope.launch { recordingsRepo.refresh() }
+    }
+
+    fun postUiMessage(msg: String) {
+        _uiMessage.value = msg
+    }
+
+    fun clearUiMessage() {
+        _uiMessage.value = null
+    }
+
+    fun selectMode(mode: CaptureMode) {
+        _selectedModeBeforeStart.value = mode
+        viewModelScope.launch { settingsRepo.setLastCaptureMode(mode) }
+        if (liveRecordingState.value.isRecording) {
+            EvidenceRecordingService.switchCaptureMode(getApplication(), mode)
+        }
+    }
+
+    fun flipCameraLens() {
+        val current = if (liveRecordingState.value.isRecording) {
+            liveRecordingState.value.cameraLens
+        } else {
