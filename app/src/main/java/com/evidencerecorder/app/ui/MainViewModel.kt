@@ -107,3 +107,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = if (liveRecordingState.value.isRecording) {
             liveRecordingState.value.cameraLens
         } else {
+            _selectedLens.value
+        }
+        val next = if (current == CameraLensPreference.BACK) {
+            CameraLensPreference.FRONT
+        } else {
+            CameraLensPreference.BACK
+        }
+        _selectedLens.value = next
+        viewModelScope.launch { settingsRepo.setCameraLens(next) }
+        if (liveRecordingState.value.isRecording) {
+            EvidenceRecordingService.switchCameraLens(getApplication(), next)
+        }
+    }
+
+    fun startRecording(mode: CaptureMode = _selectedModeBeforeStart.value) {
+        _selectedModeBeforeStart.value = mode
+        val lens = _selectedLens.value
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepo.setLastCaptureMode(mode)
+            if (mode.usesCamera) {
+                // Deterministically release standby preview camera before service opens Camera2
+                CameraPreviewHub.prepareForRecordingStartSync()
+            }
+            EvidenceRecordingService.startRecording(getApplication(), mode, lens)
+        }
+    }
+
+    fun stopRecording() {
+        val preservedMode = if (liveRecordingState.value.isRecording) {
+            liveRecordingState.value.captureMode
+        } else {
+            _selectedModeBeforeStart.value
+        }
+        _selectedModeBeforeStart.value = preservedMode
+        viewModelScope.launch { settingsRepo.setLastCaptureMode(preservedMode) }
+        EvidenceRecordingService.stopRecording(getApplication())
+    }
+
+    fun setLivePreviewVisibility(visible: Boolean) {
+        viewModelScope.launch { settingsRepo.setShowVideoPreview(visible) }
+        EvidenceRecordingService.setLivePreviewVisible(getApplication(), visible)
+    }
+
+    fun applyCustomSaveTreeUri(treeUri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            runCatching {
+                app.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            val mappedPath = recordingsRepo.storageResolver.resolveTreeUriToFilePath(treeUri).orEmpty()
+            settingsRepo.setCustomSaveLocation(treeUri.toString(), mappedPath)
