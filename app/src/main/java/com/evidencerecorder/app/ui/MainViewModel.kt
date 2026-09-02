@@ -161,3 +161,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val mappedPath = recordingsRepo.storageResolver.resolveTreeUriToFilePath(treeUri).orEmpty()
             settingsRepo.setCustomSaveLocation(treeUri.toString(), mappedPath)
+            recordingsRepo.refresh()
+            _uiMessage.value = "Save folder updated"
+        }
+    }
+
+    fun resetSaveLocationToDefault() {
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsRepo.resetSaveLocationToDefault()
+            recordingsRepo.refresh()
+            _uiMessage.value = "Reset to default BGAV Recorder folder"
+        }
+    }
+
+    fun renameRecording(item: RecordedFileItem, newBaseName: String) {
+        viewModelScope.launch {
+            val ok = recordingsRepo.renameRecording(item, newBaseName)
+            _uiMessage.value = if (ok) "Renamed file" else "Could not rename file"
+        }
+    }
+
+    fun deleteRecording(item: RecordedFileItem) {
+        viewModelScope.launch {
+            val ok = recordingsRepo.deleteRecording(item)
+            _uiMessage.value = if (ok) "Deleted ${item.name}" else "Could not delete file"
+        }
+    }
+
+    fun buildDeviceDebugInfoText(): String {
+        val enc = _encoderReport.value
+        val curSettings = settings.value
+        return buildString {
+            appendLine("App: ${AppBranding.APP_FULL_NAME} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
+            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Storage: ${recordingsRepo.storageResolver.readableFolderPath(curSettings)}")
+            appendLine("Video Encoder: ${enc?.preferredVideoLabel ?: "Unknown"}")
+            append("Network Permission: Zero (100% Offline APK)")
+        }
+    }
+
+    fun hasAllFilesAccess(): Boolean = recordingsRepo.storageResolver.hasAllFilesAccess()
+
+    fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { settingsRepo.setThemeMode(mode) } }
+    fun setUseDynamicColor(enabled: Boolean) { viewModelScope.launch { settingsRepo.setUseDynamicColor(enabled) } }
+    fun setAudioProfile(profile: AudioProfile) { viewModelScope.launch { settingsRepo.setAudioProfile(profile) } }
+    fun setVideoProfile(profile: VideoQualityProfile) { viewModelScope.launch { settingsRepo.setVideoProfile(profile) } }
+    fun setVideoCodec(codec: VideoCodecPreference) { viewModelScope.launch { settingsRepo.setVideoCodec(codec) } }
+    fun setAutoSplitInterval(interval: AutoSplitInterval) { viewModelScope.launch { settingsRepo.setAutoSplitInterval(interval) } }
+    fun setLowStorageAlertGb(gb: Int) { viewModelScope.launch { settingsRepo.setLowStorageAlertGb(gb) } }
+    fun setFloatingButtonEnabled(enabled: Boolean) { viewModelScope.launch { settingsRepo.setFloatingButtonEnabled(enabled) } }
+    fun setFloatingButtonSizeDp(dp: Int) { viewModelScope.launch { settingsRepo.setFloatingButtonSizeDp(dp) } }
+    fun setFloatingButtonAnimated(animated: Boolean) { viewModelScope.launch { settingsRepo.setFloatingButtonAnimated(animated) } }
+    fun dismissOnboarding() { viewModelScope.launch { settingsRepo.setOnboardingDismissed(true) } }
+    fun markCorePermissionsRequested() { viewModelScope.launch { settingsRepo.setCorePermissionsRequestedOnce(true) } }
+}
