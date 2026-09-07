@@ -131,3 +131,137 @@ object PermissionNavigationHelper {
                     )
                 }.onFailure {
                     openAppDetailsSettings(context)
+                }
+            }
+        }
+    }
+
+    fun openIgnoreBatteryOptimizations(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
+    fun openOverlaySettings(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure {
+            openAppDetailsSettings(context)
+        }
+    }
+}
+
+/**
+ * Guided first-install & on-demand Permissions Center UI.
+ * Clearly separates Core Recording permissions from Background & Storage enhancements,
+ * automatically routing blocked permissions directly into Android System Settings.
+ */
+@Composable
+fun PermissionsOnboardingSheetContent(
+    context: Context,
+    refreshKey: Int,
+    hasAllFiles: Boolean,
+    coreRequestedOnceBefore: Boolean,
+    onRequestSingleOrBatchPerm: (Array<String>) -> Unit,
+    onContinue: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    val micGranted = remember(refreshKey) {
+        PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
+    }
+    val camGranted = remember(refreshKey) {
+        PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)
+    }
+    val notifGranted = remember(refreshKey) {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.POST_NOTIFICATIONS)
+    }
+    val batteryGranted = remember(refreshKey) {
+        PermissionNavigationHelper.isBatteryUnrestricted(context)
+    }
+    val overlayGranted = remember(refreshKey) {
+        Settings.canDrawOverlays(context)
+    }
+
+    val micBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+        PermissionNavigationHelper.isRuntimeDialogSuppressed(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+            coreRequestedOnceBefore
+        )
+    }
+    val camBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+        PermissionNavigationHelper.isRuntimeDialogSuppressed(
+            context,
+            Manifest.permission.CAMERA,
+            coreRequestedOnceBefore
+        )
+    }
+    val notifBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            PermissionNavigationHelper.isRuntimeDialogSuppressed(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+                coreRequestedOnceBefore
+            )
+    }
+
+    val readyCount = listOf(micGranted, camGranted, notifGranted, hasAllFiles, batteryGranted).count { it }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header Banner
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                BgavDualCaptureGlyph(
+                    tint = colors.onPrimaryContainer,
+                    accentTint = semantics.recordRed,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "BGAV Permissions Setup",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface
+                )
+                Text(
+                    text = "$readyCount of 5 core & background checks ready",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (micGranted && camGranted) semantics.verifiedGreen else colors.onSurfaceVariant
