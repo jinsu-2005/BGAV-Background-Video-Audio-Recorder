@@ -265,3 +265,136 @@ fun PermissionsOnboardingSheetContent(
                     text = "$readyCount of 5 core & background checks ready",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (micGranted && camGranted) semantics.verifiedGreen else colors.onSurfaceVariant
+                )
+            }
+        }
+
+        // One-tap batch grant banner if neither Mic nor Camera has been granted yet
+        if (!micGranted || !camGranted || !notifGranted) {
+            val allSuppressed = (!micGranted && micBlocked) && (!camGranted && camBlocked)
+            Surface(
+                color = colors.primaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (allSuppressed) {
+                                "Enable blocked permissions in App Settings"
+                            } else {
+                                "Allow Mic, Camera & Notifications in 1 tap"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (allSuppressed) {
+                                PermissionNavigationHelper.openAppDetailsSettings(context)
+                            } else {
+                                val batch = buildList {
+                                    if (!micGranted) add(Manifest.permission.RECORD_AUDIO)
+                                    if (!camGranted) add(Manifest.permission.CAMERA)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
+                                        add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                                if (batch.isNotEmpty()) {
+                                    onRequestSingleOrBatchPerm(batch.toTypedArray())
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (allSuppressed) "Settings" else "Allow All")
+                    }
+                }
+            }
+        }
+
+        // Core Capture Permissions Card
+        Surface(
+            color = colors.surfaceContainer,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                PermissionCheckRow(
+                    icon = Icons.Rounded.Mic,
+                    title = "Microphone",
+                    badge = "Required",
+                    granted = micGranted,
+                    opensSettings = micBlocked,
+                    actionLabel = if (micBlocked) "Settings" else "Allow",
+                    onAction = {
+                        if (micBlocked) {
+                            PermissionNavigationHelper.openAppDetailsSettings(context)
+                        } else {
+                            onRequestSingleOrBatchPerm(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        }
+                    }
+                )
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                PermissionCheckRow(
+                    icon = Icons.Rounded.Videocam,
+                    title = "Camera",
+                    badge = "Video",
+                    granted = camGranted,
+                    opensSettings = camBlocked,
+                    actionLabel = if (camBlocked) "Settings" else "Allow",
+                    onAction = {
+                        if (camBlocked) {
+                            PermissionNavigationHelper.openAppDetailsSettings(context)
+                        } else {
+                            onRequestSingleOrBatchPerm(arrayOf(Manifest.permission.CAMERA))
+                        }
+                    }
+                )
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                PermissionCheckRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Recording Controls Notification",
+                    badge = "Status Bar",
+                    granted = notifGranted,
+                    opensSettings = notifBlocked,
+                    actionLabel = if (notifBlocked) "Settings" else "Allow",
+                    onAction = {
+                        if (notifBlocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            PermissionNavigationHelper.openNotificationSettings(context)
+                        } else {
+                            onRequestSingleOrBatchPerm(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                        }
+                    }
+                )
+            }
+        }
+
+        // Storage & Screen-Off Background Reliability Card
+        Surface(
+            color = colors.surfaceContainer,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
