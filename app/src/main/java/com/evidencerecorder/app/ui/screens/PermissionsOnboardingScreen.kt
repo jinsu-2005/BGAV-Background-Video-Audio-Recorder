@@ -398,3 +398,137 @@ fun PermissionsOnboardingSheetContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
+                PermissionCheckRow(
+                    icon = Icons.Rounded.Folder,
+                    title = "Direct BGAV Recorder Folder",
+                    badge = "Storage",
+                    granted = hasAllFiles,
+                    opensSettings = true,
+                    actionLabel = "Enable",
+                    onAction = { PermissionNavigationHelper.openAllFilesAccessSettings(context) }
+                )
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                PermissionCheckRow(
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    title = "Unrestricted Screen-Off Battery",
+                    badge = "Background",
+                    granted = batteryGranted,
+                    opensSettings = true,
+                    actionLabel = "Enable",
+                    onAction = { PermissionNavigationHelper.openIgnoreBatteryOptimizations(context) }
+                )
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                PermissionCheckRow(
+                    icon = Icons.Rounded.BubbleChart,
+                    title = "Floating Background Widget",
+                    badge = "Optional",
+                    granted = overlayGranted,
+                    opensSettings = true,
+                    actionLabel = "Enable",
+                    onAction = { PermissionNavigationHelper.openOverlaySettings(context) }
+                )
+            }
+        }
+
+        // Bottom Actions: Open System App Settings + Continue
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = { PermissionNavigationHelper.openAppDetailsSettings(context) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("App Settings")
+            }
+            Button(
+                onClick = onContinue,
+                modifier = Modifier.weight(1.2f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (micGranted && camGranted) "Done" else "Continue")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionCheckRow(
+    icon: ImageVector,
+    title: String,
+    badge: String,
+    granted: Boolean,
+    opensSettings: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (granted) semantics.verifiedGreenContainer else colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (granted) semantics.verifiedGreen else colors.primary,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface
+            )
+            Text(
+                text = if (granted) "Enabled" else badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (granted) semantics.verifiedGreen else colors.onSurfaceVariant
+            )
+        }
+        if (granted) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = "Granted",
+                tint = semantics.verifiedGreen,
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            FilledTonalButton(
+                onClick = onAction,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+                if (opensSettings) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
