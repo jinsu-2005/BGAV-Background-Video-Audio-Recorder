@@ -201,3 +201,207 @@ fun RecordDashboardScreen(
     ) == PackageManager.PERMISSION_GRANTED
 
     val stageState = when {
+        !displayedMode.usesCamera -> StageVisualState.AUDIO_WAVEFORM
+        settings.showVideoPreview && hasCameraPermission && isPageActive && isResumed -> StageVisualState.VIDEO_LIVE_PREVIEW
+        else -> StageVisualState.VIDEO_STEALTH_CARD
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+    ) {
+        // Top Header Bar: Brand Title + Preview Toggle Pill (in Video mode) or Active Codec Chip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = AppBranding.APP_SHORT_NAME,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.onBackground
+                )
+                Surface(
+                    color = if (liveState.isRecording) semantics.recordRedContainer else colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (displayedMode.usesCamera) settings.videoCodec.shortBadge else "AAC",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (liveState.isRecording) semantics.recordRed else colors.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            if (displayedMode.usesCamera) {
+                Surface(
+                    color = if (settings.showVideoPreview) colors.primaryContainer else colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .semantics {
+                            contentDescription = if (settings.showVideoPreview) "Hide preview" else "Show preview"
+                            role = Role.Button
+                        }
+                        .tactileClick { viewModel.setLivePreviewVisibility(!settings.showVideoPreview) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (settings.showVideoPreview) {
+                                Icons.Rounded.Visibility
+                            } else {
+                                Icons.Rounded.VisibilityOff
+                            },
+                            contentDescription = null,
+                            tint = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (settings.showVideoPreview) "Preview On" else "Preview Off",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    color = colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .tactileClick {
+                            if (liveState.isRecording) {
+                                viewModel.postUiMessage("Stop recording to switch audio quality")
+                            } else {
+                                showQualitySheet = true
+                            }
+                        }
+                ) {
+                    Text(
+                        text = activeAudioPreset.shortChip,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
+        // Conditional Alert Banner (storage / thermal / call pause only)
+        val alertText = liveState.lowStorageWarning ?: liveState.lastErrorBanner
+        if (!alertText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = semantics.warningAmberContainer,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = semantics.warningAmber,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = alertText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantics.onWarningAmberContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Center Stage: Smooth Morph between Audio Stage, Live Video Viewfinder, & Stealth Video Card
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = stageState,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220))) togetherWith
+                        fadeOut(tween(160))
+                },
+                label = "stageMorph"
+            ) { targetStage ->
+                when (targetStage) {
+                    StageVisualState.VIDEO_LIVE_PREVIEW -> {
+                        LiveCameraPreviewCard(
+                            lens = displayedLens,
+                            videoProfile = activeVideoPreset,
+                            codecBadge = settings.videoCodec.shortBadge,
+                            isRecording = liveState.isRecording,
+                            pulseAlpha = pulseAlpha,
+                            sessionSec = sessionSec,
+                            currentBytes = liveState.currentFileBytes,
+                            ringSamples = ringSamples,
+                            ringCursor = ringCursor,
+                            waveformTick = waveformTick,
+                            previewMetrics = previewMetrics,
+                            onHidePreview = { viewModel.setLivePreviewVisibility(false) }
+                        )
+                    }
+                    StageVisualState.VIDEO_STEALTH_CARD -> {
+                        StealthVideoStageCard(
+                            isRecording = liveState.isRecording,
+                            lens = displayedLens,
+                            videoProfile = activeVideoPreset,
+                            codecBadge = settings.videoCodec.shortBadge,
+                            sessionSec = sessionSec,
+                            currentBytes = liveState.currentFileBytes,
+                            pulseAlpha = pulseAlpha,
+                            ringSamples = ringSamples,
+                            ringCursor = ringCursor,
+                            waveformTick = waveformTick,
+                            audioInterrupted = liveState.audioInterruptedByCall,
+                            onShowPreview = { viewModel.setLivePreviewVisibility(true) }
+                        )
+                    }
+                    StageVisualState.AUDIO_WAVEFORM -> {
+                        AudioWaveformStage(
+                            isRecording = liveState.isRecording,
+                            audioProfile = activeAudioPreset,
+                            sessionSec = sessionSec,
+                            currentBytes = liveState.currentFileBytes,
+                            pulseAlpha = pulseAlpha,
+                            ringSamples = ringSamples,
+                            ringCursor = ringCursor,
+                            waveformTick = waveformTick,
+                            audioInterrupted = liveState.audioInterruptedByCall
+                        )
+                    }
+                }
+            }
+        }
+
+        // Clean 2-Way Mode Segmented Bar (Audio | Video)
+        AudioVideoModeBar(
+            selected = displayedMode,
+            isRecording = liveState.isRecording,
+            onSelect = { mode -> onRequestModeSwitch(mode) }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
