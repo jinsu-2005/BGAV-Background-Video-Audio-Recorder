@@ -405,3 +405,206 @@ fun RecordDashboardScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Symmetric Ergonomic Control Row:
+        // Left = Quality (for BOTH Audio & Video!) | Center = Shutter | Right = Camera Flip (Video) or Files (Audio)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Slot: Quality Selector for BOTH Video & Audio!
+            val leftQualityLabel = if (displayedMode.usesCamera) {
+                activeVideoPreset.dockLabel
+            } else {
+                activeAudioPreset.shortChip
+            }
+            DockActionButton(
+                icon = Icons.Rounded.HighQuality,
+                label = leftQualityLabel,
+                contentDesc = if (displayedMode.usesCamera) "Video quality" else "Audio quality",
+                highlighted = !liveState.isRecording,
+                onClick = {
+                    if (liveState.isRecording) {
+                        viewModel.postUiMessage("Stop recording to change quality preset")
+                    } else {
+                        showQualitySheet = true
+                    }
+                }
+            )
+
+            // Center Tactile Dual-Ring Record / Stop Shutter
+            TactileShutterButton(
+                isRecording = liveState.isRecording,
+                isVideoMode = displayedMode.usesCamera,
+                ringColor = if (liveState.isRecording) semantics.recordRed else colors.primary,
+                shutterColor = semantics.recordRed,
+                pulseAlpha = pulseAlpha,
+                onClick = {
+                    if (liveState.isRecording) {
+                        viewModel.stopRecording()
+                    } else {
+                        // Always pass displayedMode so Video mode NEVER accidentally starts Audio!
+                        onRequestStart(displayedMode)
+                    }
+                }
+            )
+
+            // Right Slot: Distinct 3D Rear/Front Camera Flip (Video) or Files Shortcut (Audio)
+            if (displayedMode.usesCamera) {
+                CameraLensFlipButton(
+                    lens = displayedLens,
+                    enabled = true,
+                    onFlip = { viewModel.flipCameraLens() }
+                )
+            } else {
+                DockActionButton(
+                    icon = Icons.Rounded.FolderOpen,
+                    label = "Files",
+                    contentDesc = "Open recordings",
+                    highlighted = true,
+                    onClick = onOpenFiles
+                )
+            }
+        }
+    }
+
+    // Full-Height Scrollable Video & Audio Quality Changer Bottom Sheet
+    if (showQualitySheet) {
+        val qualitySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showQualitySheet = false },
+            sheetState = qualitySheetState,
+            containerColor = colors.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (displayedMode.usesCamera) "Video Quality & Codec" else "Audio Quality",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface
+                    )
+                    Surface(
+                        color = colors.primaryContainer,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = if (displayedMode.usesCamera) settings.videoProfile.shortChip else settings.audioProfile.shortChip,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (displayedMode.usesCamera) {
+                    // Inline HEVC (H.265) vs H.264 (AVC) Codec Switcher right inside the sheet
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceContainerHigh)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        VideoCodecPreference.entries.forEach { codec ->
+                            val selected = settings.videoCodec == codec
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.primaryContainer else Color.Transparent)
+                                    .tactileClick { viewModel.setVideoCodec(codec) }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = codec.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    VideoQualityProfile.entries.forEach { profile ->
+                        QualityPresetCard(
+                            title = profile.title,
+                            badge = profile.shortChip,
+                            detail = profile.subtitle,
+                            selected = settings.videoProfile == profile,
+                            onClick = {
+                                viewModel.setVideoProfile(profile)
+                                showQualitySheet = false
+                            }
+                        )
+                    }
+                } else {
+                    AudioProfile.entries.forEach { profile ->
+                        QualityPresetCard(
+                            title = profile.title,
+                            badge = profile.shortChip,
+                            detail = profile.subtitle,
+                            selected = settings.audioProfile == profile,
+                            onClick = {
+                                viewModel.setAudioProfile(profile)
+                                showQualitySheet = false
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveCameraPreviewCard(
+    lens: CameraLensPreference,
+    videoProfile: VideoQualityProfile,
+    codecBadge: String,
+    isRecording: Boolean,
+    pulseAlpha: Float,
+    sessionSec: Long,
+    currentBytes: Long,
+    ringSamples: FloatArray,
+    ringCursor: Int,
+    waveformTick: Int,
+    previewMetrics: PreviewBufferMetrics,
+    onHidePreview: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
+    var activeSurfaceTexture by remember { mutableStateOf<SurfaceTexture?>(null) }
+
+    // Restart standby viewfinder cleanly when user flips Rear <-> Front or changes resolution before recording
+    LaunchedEffect(lens, videoProfile, isRecording, activeSurfaceTexture) {
+        val st = activeSurfaceTexture ?: return@LaunchedEffect
+        if (!isRecording) {
+            CameraPreviewHub.startOrRestartStandbyPreview(context, lens, st, videoProfile)
+        }
+    }
+
+    LaunchedEffect(previewMetrics, textureViewRef) {
+        textureViewRef?.let { tv ->
+            applyCenterCropTransform(tv, previewMetrics)
+        }
+    }
