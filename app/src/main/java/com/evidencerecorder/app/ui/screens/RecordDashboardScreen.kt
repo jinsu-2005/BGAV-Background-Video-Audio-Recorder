@@ -608,3 +608,207 @@ private fun LiveCameraPreviewCard(
             applyCenterCropTransform(tv, previewMetrics)
         }
     }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeSurfaceTexture?.let { CameraPreviewHub.detachUiSurfaceTextureSync(it) }
+            CameraPreviewHub.stopStandbyPreviewSync()
+        }
+    }
+
+    val borderWidth = if (isRecording) 2.8.dp else 1.dp
+    val borderColor = if (isRecording) {
+        semantics.recordRed.copy(alpha = pulseAlpha.coerceIn(0.45f, 1f))
+    } else {
+        colors.outlineVariant.copy(alpha = 0.7f)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(3f / 4f)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color(0xFF070B12))
+            .border(borderWidth, borderColor, RoundedCornerShape(26.dp))
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    textureViewRef = this
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                            activeSurfaceTexture = st
+                            applyCenterCropTransform(this@apply, previewMetrics)
+                            CameraPreviewHub.attachUiSurfaceTexture(st)
+                            if (!isRecording) {
+                                CameraPreviewHub.startOrRestartStandbyPreview(ctx, lens, st, videoProfile)
+                            }
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                            applyCenterCropTransform(this@apply, previewMetrics)
+                        }
+
+                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            activeSurfaceTexture = null
+                            CameraPreviewHub.detachUiSurfaceTextureSync(st)
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Studio viewfinder corner brackets (crimson tally highlight while recording!)
+        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+            val bracketLen = 18.dp.toPx()
+            val stroke = 2.4.dp.toPx()
+            val c = if (isRecording) {
+                semantics.recordRed.copy(alpha = pulseAlpha.coerceIn(0.55f, 1f))
+            } else {
+                Color.White.copy(alpha = 0.35f)
+            }
+            val w = size.width
+            val h = size.height
+            // Top-left
+            drawLine(c, Offset(0f, 0f), Offset(bracketLen, 0f), stroke, StrokeCap.Round)
+            drawLine(c, Offset(0f, 0f), Offset(0f, bracketLen), stroke, StrokeCap.Round)
+            // Top-right
+            drawLine(c, Offset(w, 0f), Offset(w - bracketLen, 0f), stroke, StrokeCap.Round)
+            drawLine(c, Offset(w, 0f), Offset(w, bracketLen), stroke, StrokeCap.Round)
+            // Bottom-left
+            drawLine(c, Offset(0f, h), Offset(bracketLen, h), stroke, StrokeCap.Round)
+            drawLine(c, Offset(0f, h), Offset(0f, h - bracketLen), stroke, StrokeCap.Round)
+            // Bottom-right
+            drawLine(c, Offset(w, h), Offset(w - bracketLen, h), stroke, StrokeCap.Round)
+            drawLine(c, Offset(w, h), Offset(w, h - bracketLen), stroke, StrokeCap.Round)
+        }
+
+        // Top HUD Overlay: High-contrast crimson REC badge when active + Hide Preview button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = if (isRecording) semantics.recordRed else Color.Black.copy(alpha = 0.62f),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRecording) Color.White.copy(alpha = pulseAlpha.coerceIn(0.4f, 1f))
+                                else semantics.verifiedGreen
+                            )
+                    )
+                    Text(
+                        text = if (isRecording) {
+                            "REC  ${formatDurationClock(sessionSec)}"
+                        } else {
+                            "${lens.label} • Ready"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+
+            Surface(
+                color = Color.Black.copy(alpha = 0.62f),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .tactileClick { onHidePreview() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VisibilityOff,
+                        contentDescription = "Hide preview",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "Hide",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // Bottom HUD Overlay inside viewfinder: Resolution/Codec + Live MB + Audio VU Meter
+        Surface(
+            color = Color.Black.copy(alpha = 0.62f),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isRecording) {
+                        "${videoProfile.shortChip} • ${formatBytesCompact(currentBytes)}"
+                    } else {
+                        "${videoProfile.shortChip} • $codecBadge"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+
+                CompactVuStrip(
+                    ringSamples = ringSamples,
+                    ringCursor = ringCursor,
+                    tick = waveformTick,
+                    isRecording = isRecording,
+                    activeColor = if (isRecording) semantics.recordRed else Color.White.copy(alpha = 0.4f),
+                    modifier = Modifier
+                        .width(74.dp)
+                        .height(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated high-visibility Video Stage Card shown whenever Video mode has Camera Preview turned OFF.
+ * Unmistakably highlights active background/screen-saver video recording with a pulsing crimson border,
+ * bold REC VIDEO badge, active lens & resolution chips, tabular timer, live MB counter, and audio VU strip.
+ */
+@Composable
+private fun StealthVideoStageCard(
+    isRecording: Boolean,
+    lens: CameraLensPreference,
+    videoProfile: VideoQualityProfile,
+    codecBadge: String,
+    sessionSec: Long,
+    currentBytes: Long,
+    pulseAlpha: Float,
+    ringSamples: FloatArray,
