@@ -812,3 +812,206 @@ private fun StealthVideoStageCard(
     currentBytes: Long,
     pulseAlpha: Float,
     ringSamples: FloatArray,
+    ringCursor: Int,
+    waveformTick: Int,
+    audioInterrupted: Boolean,
+    onShowPreview: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    val borderWidth = if (isRecording) 2.6.dp else 1.dp
+    val borderColor = if (isRecording) {
+        semantics.recordRed.copy(alpha = pulseAlpha.coerceIn(0.45f, 1f))
+    } else {
+        colors.outlineVariant
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(borderWidth, borderColor, RoundedCornerShape(26.dp)),
+        color = if (isRecording) semantics.recordRedContainer.copy(alpha = 0.24f) else colors.surfaceContainerLow,
+        shape = RoundedCornerShape(26.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isRecording) {
+                Box(
+                    modifier = Modifier
+                        .size(230.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    semantics.recordRed.copy(alpha = pulseAlpha * 0.22f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // High-contrast top status pill
+                Surface(
+                    color = if (isRecording) semantics.recordRed else colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isRecording) Color.White.copy(alpha = pulseAlpha.coerceIn(0.4f, 1f))
+                                    else colors.primary
+                                )
+                        )
+                        Text(
+                            text = if (isRecording) {
+                                "REC VIDEO • PREVIEW HIDDEN"
+                            } else {
+                                "VIDEO READY • PREVIEW OFF"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isRecording) Color.White else colors.onSurface
+                        )
+                    }
+                }
+
+                // Active Camera & Resolution Chips
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SpecMiniChip("${lens.label} Camera")
+                    SpecMiniChip(videoProfile.shortChip)
+                    SpecMiniChip(codecBadge)
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Large Tabular Timer
+                Text(
+                    text = formatDurationClock(sessionSec),
+                    style = TextStyle(
+                        fontSize = 58.sp,
+                        fontWeight = FontWeight.Light,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = (-1.5).sp
+                    ),
+                    color = colors.onBackground
+                )
+
+                Text(
+                    text = if (isRecording) {
+                        "${formatBytesCompact(currentBytes)} written • Screen-off ready"
+                    } else {
+                        "Camera sensor activates on Record without viewfinder drain"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isRecording) semantics.recordRed else colors.onSurfaceVariant
+                )
+
+                MirroredWaveformCanvas(
+                    ringSamples = ringSamples,
+                    ringCursor = ringCursor,
+                    tick = waveformTick,
+                    isRecording = isRecording,
+                    activeColor = if (audioInterrupted) semantics.warningAmber else semantics.recordRed,
+                    idleColor = colors.outlineVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 8.dp)
+                )
+
+                Surface(
+                    color = colors.primaryContainer,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .semantics {
+                            contentDescription = "Show preview"
+                            role = Role.Button
+                        }
+                        .tactileClick { onShowPreview() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Show Live Preview",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecMiniChip(text: String) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun AudioWaveformStage(
+    isRecording: Boolean,
+    audioProfile: AudioProfile,
+    sessionSec: Long,
+    currentBytes: Long,
+    pulseAlpha: Float,
+    ringSamples: FloatArray,
+    ringCursor: Int,
+    waveformTick: Int,
+    audioInterrupted: Boolean
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        val glowColor = if (isRecording) {
+            semantics.recordRed.copy(alpha = pulseAlpha * 0.22f)
+        } else {
+            colors.primary.copy(alpha = 0.08f)
+        }
+        Box(
