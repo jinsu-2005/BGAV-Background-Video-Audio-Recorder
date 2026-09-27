@@ -1015,3 +1015,207 @@ private fun AudioWaveformStage(
             colors.primary.copy(alpha = 0.08f)
         }
         Box(
+            modifier = Modifier
+                .size(270.dp)
+                .background(Brush.radialGradient(listOf(glowColor, Color.Transparent)))
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Surface(
+                color = if (isRecording) semantics.recordRed else colors.surfaceContainerHigh,
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isRecording) Color.White.copy(alpha = pulseAlpha.coerceIn(0.4f, 1f))
+                                else colors.primary
+                            )
+                    )
+                    Text(
+                        text = if (isRecording) "REC AUDIO • ${audioProfile.shortChip}" else "Audio Ready • ${audioProfile.shortChip}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isRecording) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isRecording) Color.White else colors.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = formatDurationClock(sessionSec),
+                style = TextStyle(
+                    fontSize = 64.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = (-1.5).sp
+                ),
+                color = colors.onBackground
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = if (isRecording) formatBytesCompact(currentBytes) else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.height(18.dp)
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            MirroredWaveformCanvas(
+                ringSamples = ringSamples,
+                ringCursor = ringCursor,
+                tick = waveformTick,
+                isRecording = isRecording,
+                activeColor = if (audioInterrupted) semantics.warningAmber else colors.primary,
+                idleColor = colors.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .padding(horizontal = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactVuStrip(
+    ringSamples: FloatArray,
+    ringCursor: Int,
+    tick: Int,
+    isRecording: Boolean,
+    activeColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        @Suppress("UNUSED_VARIABLE")
+        val frame = tick
+        val barCount = 12
+        val gap = 2.5.dp.toPx()
+        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2.dp.toPx())
+        val cy = size.height / 2f
+        val rad = CornerRadius(barW / 2f, barW / 2f)
+        val total = ringSamples.size
+
+        for (i in 0 until barCount) {
+            val sampleIdx = ((ringCursor - barCount + i) % total + total) % total
+            val amp = if (isRecording) ringSamples[sampleIdx].coerceIn(0.12f, 1f) else 0.18f
+            val h = (size.height * amp).coerceAtLeast(3.dp.toPx())
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(i * (barW + gap), cy - h / 2f),
+                size = Size(barW, h),
+                cornerRadius = rad
+            )
+        }
+    }
+}
+
+private fun applyCenterCropTransform(view: TextureView, metrics: PreviewBufferMetrics) {
+    val viewW = view.width.toFloat()
+    val viewH = view.height.toFloat()
+    if (viewW <= 0f || viewH <= 0f || metrics.bufferWidth <= 0 || metrics.bufferHeight <= 0) return
+
+    val rotated = metrics.sensorOrientation == 90 || metrics.sensorOrientation == 270
+    val contentW = if (rotated) metrics.bufferHeight.toFloat() else metrics.bufferWidth.toFloat()
+    val contentH = if (rotated) metrics.bufferWidth.toFloat() else metrics.bufferHeight.toFloat()
+
+    val viewRatio = viewW / viewH
+    val contentRatio = contentW / contentH
+
+    val scaleX: Float
+    val scaleY: Float
+    if (contentRatio > viewRatio) {
+        scaleX = contentRatio / viewRatio
+        scaleY = 1f
+    } else {
+        scaleX = 1f
+        scaleY = viewRatio / contentRatio
+    }
+
+    val matrix = Matrix()
+    matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
+    view.setTransform(matrix)
+}
+
+@Composable
+private fun MirroredWaveformCanvas(
+    ringSamples: FloatArray,
+    ringCursor: Int,
+    tick: Int,
+    isRecording: Boolean,
+    activeColor: Color,
+    idleColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        @Suppress("UNUSED_VARIABLE")
+        val frame = tick
+        val count = ringSamples.size
+        val gap = 4.dp.toPx()
+        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(3.dp.toPx())
+        val centerY = size.height / 2f
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+
+        for (i in 0 until count) {
+            val idx = (ringCursor + i) % count
+            val amp = if (isRecording) ringSamples[idx].coerceIn(0.06f, 1f) else 0f
+            val barHeight = if (isRecording) {
+                8.dp.toPx() + amp * (size.height - 10.dp.toPx())
+            } else {
+                5.dp.toPx()
+            }
+            val x = i * (barWidth + gap)
+            val top = centerY - (barHeight / 2f)
+            val alpha = if (isRecording) (0.45f + 0.55f * (i.toFloat() / count)) else 0.7f
+            drawRoundRect(
+                color = if (isRecording) activeColor.copy(alpha = alpha) else idleColor.copy(alpha = alpha),
+                topLeft = Offset(x, top),
+                size = Size(barWidth, barHeight),
+                cornerRadius = radius
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioVideoModeBar(
+    selected: CaptureMode,
+    isRecording: Boolean,
+    onSelect: (CaptureMode) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+    val options = listOf(
+        Triple(CaptureMode.AUDIO, Icons.Rounded.Mic, "Audio"),
+        Triple(CaptureMode.VIDEO, Icons.Rounded.Videocam, "Video")
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surfaceContainer,
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            for ((mode, icon, label) in options) {
+                val isSelected = selected == mode
+                val activeBg = if (isRecording && isSelected) {
