@@ -1219,3 +1219,207 @@ private fun AudioVideoModeBar(
             for ((mode, icon, label) in options) {
                 val isSelected = selected == mode
                 val activeBg = if (isRecording && isSelected) {
+                    semantics.recordRedContainer
+                } else if (isSelected) {
+                    colors.primaryContainer
+                } else {
+                    Color.Transparent
+                }
+                val activeFg = if (isRecording && isSelected) {
+                    semantics.recordRed
+                } else if (isSelected) {
+                    colors.onPrimaryContainer
+                } else {
+                    colors.onSurfaceVariant
+                }
+                val bg by animateColorAsState(activeBg, label = "modeBg")
+                val fg by animateColorAsState(activeFg, label = "modeFg")
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(bg)
+                        .tactileClick { onSelect(mode) }
+                        .padding(vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TactileShutterButton(
+    isRecording: Boolean,
+    isVideoMode: Boolean,
+    ringColor: Color,
+    shutterColor: Color,
+    pulseAlpha: Float,
+    onClick: () -> Unit
+) {
+    val innerSize by animateDpAsState(
+        targetValue = if (isRecording) 30.dp else 66.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "shutterSize"
+    )
+    val innerRadius by animateDpAsState(
+        targetValue = if (isRecording) 10.dp else 33.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "shutterRadius"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(88.dp)
+            .semantics {
+                contentDescription = if (isRecording) "Stop recording" else "Start recording"
+                role = Role.Button
+            }
+            .clip(CircleShape)
+            .background(if (isRecording) shutterColor.copy(alpha = pulseAlpha * 0.28f) else Color.Transparent)
+            .padding(4.dp)
+            .clip(CircleShape)
+            .border(3.dp, ringColor.copy(alpha = 0.88f), CircleShape)
+            .tactileClick(pressedScale = 0.90f, hapticType = HapticFeedbackType.LongPress, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(innerSize)
+                .clip(RoundedCornerShape(innerRadius))
+                .background(shutterColor),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!isRecording && isVideoMode) {
+                Icon(
+                    imageVector = Icons.Rounded.Videocam,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockActionButton(
+    icon: ImageVector,
+    label: String,
+    contentDesc: String,
+    highlighted: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(72.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .tactileClick(onClick = onClick),
+            color = colors.surfaceContainerHigh,
+            shape = CircleShape
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDesc,
+                    tint = if (highlighted) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun QualityPresetCard(
+    title: String,
+    badge: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable(onClick = onClick),
+        color = if (selected) colors.primaryContainer.copy(alpha = 0.45f) else colors.surfaceContainer,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
+                    )
+                    Surface(
+                        color = if (selected) colors.primary else colors.surfaceContainerHighest,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = colors.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
