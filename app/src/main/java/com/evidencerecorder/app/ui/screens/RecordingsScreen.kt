@@ -1,0 +1,123 @@
+package com.evidencerecorder.app.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.evidencerecorder.app.data.FolderLayoutSpec
+import com.evidencerecorder.app.data.MediaClipMetadata
+import com.evidencerecorder.app.data.RecordedFileItem
+import com.evidencerecorder.app.ui.MainViewModel
+import com.evidencerecorder.app.ui.components.formatBytesCompact
+import com.evidencerecorder.app.ui.components.formatDurationClock
+import com.evidencerecorder.app.ui.components.tactileClick
+import com.evidencerecorder.app.ui.theme.AppTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class MediaFilter(val label: String) {
+    ALL("All"),
+    VIDEO("Video"),
+    AUDIO("Audio")
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun RecordingsScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val storageSnapshot by viewModel.storageSnapshot.collectAsStateWithLifecycle()
+
+    var filter by remember { mutableStateOf(MediaFilter.ALL) }
+    var playingItem by remember { mutableStateOf<RecordedFileItem?>(null) }
+    var fullscreenVideo by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<RecordedFileItem?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<RecordedFileItem?>(null) }
+
+    // RAM optimization: allocate ExoPlayer lazily ONLY while a clip is actively playing!
+    var activePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+
+    LaunchedEffect(playingItem?.path) {
+        val item = playingItem
+        if (item != null) {
+            val player = activePlayer ?: ExoPlayer.Builder(context).build().also { activePlayer = it }
+            val mediaUri = item.contentUri?.let(Uri::parse) ?: Uri.fromFile(item.file)
+            player.setMediaItem(MediaItem.fromUri(mediaUri))
+            player.prepare()
