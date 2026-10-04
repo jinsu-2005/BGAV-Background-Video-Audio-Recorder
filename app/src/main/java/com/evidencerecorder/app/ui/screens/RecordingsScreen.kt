@@ -121,3 +121,127 @@ fun RecordingsScreen(viewModel: MainViewModel) {
             val mediaUri = item.contentUri?.let(Uri::parse) ?: Uri.fromFile(item.file)
             player.setMediaItem(MediaItem.fromUri(mediaUri))
             player.prepare()
+            player.playWhenReady = true
+        } else {
+            fullscreenVideo = false
+            activePlayer?.release()
+            activePlayer = null
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        fullscreenVideo = false
+        playingItem = null
+        activePlayer?.release()
+        activePlayer = null
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activePlayer?.release()
+            activePlayer = null
+        }
+    }
+
+    val filtered = remember(recordings, filter) {
+        when (filter) {
+            MediaFilter.ALL -> recordings
+            MediaFilter.VIDEO -> recordings.filter { it.isVideo }
+            MediaFilter.AUDIO -> recordings.filter { !it.isVideo }
+        }
+    }
+
+    val groupedByDate = remember(filtered) {
+        filtered.groupBy { it.dateFolder }
+            .entries
+            .sortedByDescending { it.key }
+    }
+
+    val todayDate = remember { FolderLayoutSpec.dateFolderName(System.currentTimeMillis()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = "Recordings",
+            style = MaterialTheme.typography.headlineSmall,
+            color = colors.onBackground
+        )
+        Text(
+            text = storageSnapshot.folderDisplayPath,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MediaFilter.entries.forEach { f ->
+                FilterChip(
+                    selected = filter == f,
+                    onClick = { filter = f },
+                    label = { Text(f.label) }
+                )
+            }
+        }
+
+        // Inline Upright Cinema Player (with 1-tap Fullscreen Video Preview expansion)
+        if (playingItem != null && activePlayer != null && !fullscreenVideo) {
+            val current = playingItem!!
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surfaceContainer,
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = current.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${current.dateFolder} / ${if (current.isVideo) "Video" else "Audio"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                        if (current.isVideo) {
+                            IconButton(
+                                onClick = { fullscreenVideo = true },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fullscreen,
+                                    contentDescription = "Fullscreen video",
+                                    tint = colors.primary
+                                )
+                            }
+                        }
+                        IconButton(onClick = { playingItem = null }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close player", tint = colors.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                player = activePlayer
+                                useController = true
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                setBackgroundColor(android.graphics.Color.parseColor("#070A10"))
+                            }
+                        },
+                        update = { pv ->
