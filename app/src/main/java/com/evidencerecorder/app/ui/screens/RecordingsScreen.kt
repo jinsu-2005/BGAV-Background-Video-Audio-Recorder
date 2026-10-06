@@ -245,3 +245,126 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                             }
                         },
                         update = { pv ->
+                            if (pv.player !== activePlayer) pv.player = activePlayer
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (current.isVideo) 248.dp else 88.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF070A10))
+                    )
+                }
+            }
+        }
+
+        if (groupedByDate.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(colors.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (recordings.isEmpty()) "No recordings yet" else "No matching files",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onBackground
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((dateKey, itemsForDate) in groupedByDate) {
+                    item(key = "header_$dateKey") {
+                        val headerText = if (dateKey == todayDate) "Today • $dateKey" else dateKey
+                        Text(
+                            text = headerText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
+                        )
+                    }
+                    items(itemsForDate, key = { it.path }) { item ->
+                        RecordingFileCard(
+                            item = item,
+                            isPlaying = playingItem?.path == item.path,
+                            viewModel = viewModel,
+                            onTogglePlay = {
+                                playingItem = if (playingItem?.path == item.path) null else item
+                            },
+                            onShare = { shareRecordingFile(context, item) },
+                            onRename = {
+                                renameTarget = item
+                                renameInput = item.name.substringBeforeLast('.')
+                            },
+                            onDelete = { deleteTarget = item }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Edge-to-Edge Fullscreen Video Preview Cinema Dialog
+    if (fullscreenVideo && playingItem?.isVideo == true && activePlayer != null) {
+        val current = playingItem!!
+        Dialog(
+            onDismissRequest = { fullscreenVideo = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = activePlayer
+                            useController = true
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                        }
+                    },
+                    update = { pv ->
+                        if (pv.player !== activePlayer) pv.player = activePlayer
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Surface(
+                    color = Color.Black.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp)
+                ) {
+                    Row(
