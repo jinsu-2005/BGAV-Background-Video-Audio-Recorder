@@ -368,3 +368,127 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                         .padding(16.dp)
                 ) {
                     Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = current.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .width(160.dp)
+                                .padding(start = 8.dp)
+                        )
+                        IconButton(onClick = { fullscreenVideo = false }, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.FullscreenExit,
+                                contentDescription = "Exit fullscreen",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename File") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (playingItem?.path == target.path) playingItem = null
+                    viewModel.renameRecording(target, renameInput)
+                    renameTarget = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete Recording?") },
+            text = { Text("Permanently remove ${target.name} from storage?") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = semantics.recordRed),
+                    onClick = {
+                        if (playingItem?.path == target.path) playingItem = null
+                        viewModel.deleteRecording(target)
+                        deleteTarget = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecordingFileCard(
+    item: RecordedFileItem,
+    isPlaying: Boolean,
+    viewModel: MainViewModel,
+    onTogglePlay: () -> Unit,
+    onShare: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var clipMeta by remember(item.path, item.lastModifiedMs) { mutableStateOf<MediaClipMetadata?>(null) }
+    var videoThumb by remember(item.path, item.lastModifiedMs) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(item.path, item.lastModifiedMs) {
+        clipMeta = viewModel.recordingsRepo.getClipMetadata(item)
+        if (item.isVideo) {
+            videoThumb = viewModel.recordingsRepo.getVideoThumbnail(item)
+        }
+    }
+
+    val timeStr = remember(item.lastModifiedMs) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.lastModifiedMs))
+    }
+    val durationPart = clipMeta?.durationMs?.let { " • ${formatDurationClock(it / 1000L)}" } ?: ""
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isPlaying) Modifier.border(1.5.dp, colors.primary, RoundedCornerShape(16.dp))
+                else Modifier
+            ),
+        color = if (isPlaying) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (item.isVideo) {
+                // Rich 86x56dp Live Frame Video Preview Thumbnail!
+                Box(
+                    modifier = Modifier
+                        .width(86.dp)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0B1120))
+                        .tactileClick(onClick = onTogglePlay),
