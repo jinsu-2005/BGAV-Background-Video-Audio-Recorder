@@ -492,3 +492,127 @@ private fun RecordingFileCard(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF0B1120))
                         .tactileClick(onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = videoThumb
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Video preview ${item.name}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.26f))
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(if (isPlaying) colors.primary else Color.Black.copy(alpha = 0.62f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Stop" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    clipMeta?.resolutionBadge?.let { res ->
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.68f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(4.dp)
+                        ) {
+                            Text(
+                                text = res,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Crisp 48dp Audio Waveform Tile
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isPlaying) colors.primary else colors.primaryContainer)
+                        .tactileClick(onClick = onTogglePlay),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.GraphicEq,
+                        contentDescription = if (isPlaying) "Stop" else "Play",
+                        tint = if (isPlaying) colors.onPrimary else colors.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .tactileClick(onClick = onTogglePlay),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$timeStr$durationPart • ${formatBytesCompact(item.sizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+
+            IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = AppTheme.semanticColors.recordRed, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+private fun shareRecordingFile(context: Context, item: RecordedFileItem) {
+    runCatching {
+        val uri = if (item.contentUri != null && !item.file.canRead()) {
+            Uri.parse(item.contentUri)
+        } else {
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                item.file
+            )
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = item.mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Recording"))
+    }
+}
