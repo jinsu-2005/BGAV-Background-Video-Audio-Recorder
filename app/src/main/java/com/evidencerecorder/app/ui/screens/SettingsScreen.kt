@@ -141,3 +141,147 @@ fun SettingsScreen(
             text = "Settings",
             style = MaterialTheme.typography.headlineSmall,
             color = colors.onBackground
+        )
+
+        // 1. Appearance (Zero captions)
+        SettingsSection(title = "Appearance", icon = Icons.Rounded.Palette) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val modes = listOf(
+                        Triple(AppThemeMode.SYSTEM, Icons.Rounded.BrightnessAuto, "System"),
+                        Triple(AppThemeMode.LIGHT, Icons.Rounded.LightMode, "Light"),
+                        Triple(AppThemeMode.DARK, Icons.Rounded.DarkMode, "Dark")
+                    )
+                    for ((mode, icon, label) in modes) {
+                        val active = settings.themeMode == mode
+                        val bg by animateColorAsState(
+                            if (active) colors.primaryContainer else Color.Transparent,
+                            label = "themeBg"
+                        )
+                        val fg by animateColorAsState(
+                            if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            label = "themeFg"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(bg)
+                                .tactileClick { viewModel.setThemeMode(mode) }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                        ) {
+                            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = fg,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                    CleanSwitchRow(
+                        title = "Wallpaper Dynamic Color",
+                        checked = settings.useDynamicColor,
+                        onCheckedChange = { viewModel.setUseDynamicColor(it) }
+                    )
+                }
+            }
+        }
+
+        // 2. Default Quality Preferences (Clean Dropdowns — Zero Captions)
+        SettingsSection(title = "Quality Defaults", icon = Icons.Rounded.HighQuality) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Video Quality Dropdown
+                ExposedDropdownMenuBox(
+                    expanded = videoDropdownExpanded,
+                    onExpandedChange = { videoDropdownExpanded = it }
+                ) {
+                    OutlinedTextField(
+                        value = settings.videoProfile.dropdownLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text("Default Video Quality") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = videoDropdownExpanded) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = videoDropdownExpanded,
+                        onDismissRequest = { videoDropdownExpanded = false }
+                    ) {
+                        VideoQualityProfile.entries.forEach { profile ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = profile.dropdownLabel,
+                                        fontWeight = if (profile == settings.videoProfile) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setVideoProfile(profile)
+                                    videoDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Audio Quality Dropdown
+                ExposedDropdownMenuBox(
+                    expanded = audioDropdownExpanded,
+                    onExpandedChange = { audioDropdownExpanded = it }
+                ) {
+                    OutlinedTextField(
+                        value = settings.audioProfile.dropdownLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text("Default Audio Quality") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = audioDropdownExpanded) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = audioDropdownExpanded,
+                        onDismissRequest = { audioDropdownExpanded = false }
+                    ) {
+                        AudioProfile.entries.forEach { profile ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = profile.dropdownLabel,
+                                        fontWeight = if (profile == settings.audioProfile) FontWeight.SemiBold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setAudioProfile(profile)
+                                    audioDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
