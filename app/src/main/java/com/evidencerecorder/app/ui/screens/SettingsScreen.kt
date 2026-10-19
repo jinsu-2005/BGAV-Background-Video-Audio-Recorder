@@ -285,3 +285,147 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+
+                // Compact Video Codec Selector
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Video Codec", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceContainerHigh)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        VideoCodecPreference.entries.forEach { codec ->
+                            val active = settings.videoCodec == codec
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (active) colors.primaryContainer else Color.Transparent)
+                                    .tactileClick { viewModel.setVideoCodec(codec) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = codec.shortBadge,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                CleanSwitchRow(
+                    title = "Show Camera Preview",
+                    checked = settings.showVideoPreview,
+                    onCheckedChange = { viewModel.setLivePreviewVisibility(it) }
+                )
+            }
+        }
+
+        // 3. Storage & Save Path (Universal Default + Custom Save Folder Picker)
+        SettingsSection(title = "Storage & Save Path", icon = Icons.Rounded.Storage) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Save Location", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Surface(
+                        color = if (settings.hasCustomSavePath) colors.primaryContainer else colors.surfaceContainerHigh,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (settings.hasCustomSavePath) "Custom" else "Default",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (settings.hasCustomSavePath) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    color = colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${storage.folderDisplayPath} / <Date> / {Audio, Video}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { folderPickerLauncher.launch(null) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Change Folder")
+                    }
+                    if (settings.hasCustomSavePath) {
+                        OutlinedButton(
+                            onClick = { viewModel.resetSaveLocationToDefault() },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Default")
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                val totalSafe = storage.totalBytes.coerceAtLeast(1L)
+                val usedFraction = ((totalSafe - storage.freeBytes).toFloat() / totalSafe).coerceIn(0f, 1f)
+                val freeGb = storage.freeBytes / 1_000_000_000.0
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${formatBytesCompact(storage.appRecordingsBytes)} recorded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.1f GB free", freeGb),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (freeGb < settings.lowStorageAlertGb) semantics.warningAmber else colors.primary
+                    )
+                }
+
+                LinearProgressIndicator(
+                    progress = { usedFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = if (freeGb < settings.lowStorageAlertGb) semantics.warningAmber else colors.primary,
+                    trackColor = colors.surfaceContainerHighest
+                )
