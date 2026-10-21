@@ -429,3 +429,147 @@ fun SettingsScreen(
                     color = if (freeGb < settings.lowStorageAlertGb) semantics.warningAmber else colors.primary,
                     trackColor = colors.surfaceContainerHighest
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Low-Storage Alert", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceContainerHigh)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(1, 2, 5).forEach { gb ->
+                            val active = settings.lowStorageAlertGb == gb
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (active) colors.primaryContainer else Color.Transparent)
+                                    .tactileClick { viewModel.setLowStorageAlertGb(gb) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$gb GB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                Text("Auto-Split Interval", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AutoSplitInterval.entries.forEach { interval ->
+                        val active = settings.autoSplitInterval == interval
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (active) colors.primaryContainer else Color.Transparent)
+                                .tactileClick { viewModel.setAutoSplitInterval(interval) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = interval.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Floating Background Widget (Zero Captions)
+        SettingsSection(title = "Floating Widget", icon = Icons.Rounded.BubbleChart) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CleanSwitchRow(
+                    title = "Background Floating Widget",
+                    checked = settings.floatingButtonEnabled && canDrawOverlay,
+                    onCheckedChange = { wantEnable ->
+                        if (wantEnable && !Settings.canDrawOverlays(context)) {
+                            PermissionNavigationHelper.openOverlaySettings(context)
+                            viewModel.setFloatingButtonEnabled(true)
+                        } else {
+                            viewModel.setFloatingButtonEnabled(wantEnable)
+                        }
+                    }
+                )
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Widget Size (${settings.floatingButtonSizeDp} dp)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface
+                    )
+                    FloatingButtonPreviewSample(
+                        sizeDp = settings.floatingButtonSizeDp,
+                        animated = settings.floatingButtonAnimated
+                    )
+                }
+
+                Slider(
+                    value = settings.floatingButtonSizeDp.toFloat(),
+                    onValueChange = { viewModel.setFloatingButtonSizeDp(it.roundToInt()) },
+                    valueRange = 44f..76f,
+                    steps = 7
+                )
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                CleanSwitchRow(
+                    title = "Pulse & Edge-Snap Animation",
+                    checked = settings.floatingButtonAnimated,
+                    onCheckedChange = { viewModel.setFloatingButtonAnimated(it) }
+                )
+            }
+        }
+
+        // 5. Permissions Center Shortcut
+        SettingsSection(title = "Permissions", icon = Icons.Rounded.Security) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPermissionsSheet)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Permissions & Background Access",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
