@@ -573,3 +573,147 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
+                        color = if (corePermsReady) semantics.verifiedGreenContainer else semantics.warningAmberContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (corePermsReady) "Ready" else "Setup",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (corePermsReady) semantics.verifiedGreen else semantics.warningAmber,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant)
+                }
+            }
+        }
+
+        // 6. About & Realtime Updates (Embedded cleanly at the bottom of Settings!)
+        SettingsSection(title = "About & Updates", icon = Icons.Rounded.Info) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(colors.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BgavDualCaptureGlyph(
+                            tint = colors.onPrimaryContainer,
+                            accentTint = semantics.recordRed,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = AppBranding.APP_FULL_NAME,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        Surface(
+                            color = colors.primaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = AppBranding.SHORT_DESCRIPTION,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                // Realtime Hardware & Privacy Status
+                val hwCodec = when {
+                    encoderReport?.hasHardwareHevc == true -> "HEVC (${encoderReport?.hevcEncoderName})"
+                    encoderReport?.hasHardwareAvc == true -> "H.264 (${encoderReport?.avcEncoderName})"
+                    else -> "H.264 Hardware"
+                }
+                CompactInfoRow("Network", "Zero Internet • 100% Offline", semantics.verifiedGreen)
+                CompactInfoRow("Encoder", hwCodec)
+                CompactInfoRow("Device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+                CompactInfoRow("Developer", "${AppBranding.DEVELOPER_NAME} (${AppBranding.DEVELOPER_HANDLE})")
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                // Concise Realtime Changelog
+                Text(
+                    text = "Changelog",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+
+                for (rel in AppBranding.CHANGELOG_RELEASES) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "v${rel.versionName} • ${rel.dateLabel}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary
+                        )
+                        for (line in rel.highlights) {
+                            Text(
+                                text = "• $line",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                // GitHub & Debug Actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { openExternalBrowser(context, AppBranding.GITHUB_RELEASES_URL) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Updates")
+                    }
+                    FilledTonalButton(
+                        onClick = { openExternalBrowser(context, AppBranding.GITHUB_ISSUES_URL) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Issues")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { openExternalBrowser(context, AppBranding.GITHUB_REPO_URL) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
