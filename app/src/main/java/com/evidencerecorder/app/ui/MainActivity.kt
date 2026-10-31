@@ -160,3 +160,165 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecorderMainShell(
+    viewModel: MainViewModel,
+    pendingExternalAction: String?,
+    onExternalActionConsumed: () -> Unit
+) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+
+    val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
+    val liveState by viewModel.liveRecordingState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    var permissionRefreshKey by remember { mutableIntStateOf(0) }
+    var showSetupSheet by remember { mutableStateOf(false) }
+    var blockedPermPrompt by remember { mutableStateOf<String?>(null) }
+
+    var pendingStartMode by remember { mutableStateOf<CaptureMode?>(null) }
+    var pendingSwitchMode by remember { mutableStateOf<CaptureMode?>(null) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        permissionRefreshKey++
+        viewModel.refreshRecordings()
+    }
+
+    // Show guided first-install permissions setup only if core Mic or Camera isn't granted yet
+    LaunchedEffect(settings.onboardingDismissed, permissionRefreshKey) {
+        val micOk = PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
+        val camOk = PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)
+        if (!settings.onboardingDismissed && (!micOk || !camOk)) {
+            showSetupSheet = true
+        }
+    }
+
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        viewModel.markCorePermissionsRequested()
+        permissionRefreshKey++
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
+        val camGranted = results[Manifest.permission.CAMERA] == true ||
+            PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)
+
+        pendingStartMode?.let { mode ->
+            pendingStartMode = null
+            if (!micGranted) {
+                if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.RECORD_AUDIO, true)) {
+                    blockedPermPrompt = "Microphone access is turned off for BGAV Rec. Enable Microphone in App Settings to start recording."
+                } else {
+                    viewModel.postUiMessage("Microphone permission required")
+                }
+            } else if (mode.usesCamera && !camGranted) {
+                if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.CAMERA, true)) {
+                    blockedPermPrompt = "Camera access is turned off for BGAV Rec. Enable Camera in App Settings to record video."
+                } else {
+                    viewModel.postUiMessage("Camera permission required for video")
+                }
+            } else {
+                viewModel.startRecording(mode)
+            }
+        }
+
+        pendingSwitchMode?.let { mode ->
+            pendingSwitchMode = null
+            if (camGranted) {
+                viewModel.selectMode(mode)
+            } else if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.CAMERA, true)) {
+                blockedPermPrompt = "Camera access is turned off for BGAV Rec. Enable Camera in App Settings to use Video mode."
+            } else {
+                viewModel.postUiMessage("Camera permission required for video")
+            }
+        }
+    }
+
+    fun requestStartWithPermissions(mode: CaptureMode) {
+        val micMissing = !PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
+        val camMissing = mode.usesCamera && !PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)
+
+        if (micMissing && PermissionNavigationHelper.isRuntimeDialogSuppressed(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+                settings.corePermissionsRequestedOnce
+            )
+        ) {
+            blockedPermPrompt = "Microphone permission is blocked. Open App Settings -> Permissions -> Microphone and select Allow."
+            return
+        }
+        if (camMissing && PermissionNavigationHelper.isRuntimeDialogSuppressed(
+                context,
+                Manifest.permission.CAMERA,
+                settings.corePermissionsRequestedOnce
+            )
+        ) {
+            blockedPermPrompt = "Camera permission is blocked. Open App Settings -> Permissions -> Camera and select Allow."
+            return
+        }
+
+        val needed = buildList {
+            if (micMissing) add(Manifest.permission.RECORD_AUDIO)
+            if (camMissing) add(Manifest.permission.CAMERA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.POST_NOTIFICATIONS) &&
+                !PermissionNavigationHelper.isRuntimeDialogSuppressed(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                    settings.corePermissionsRequestedOnce
+                )
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isEmpty()) {
+            viewModel.startRecording(mode)
+        } else {
+            pendingStartMode = mode
+            permissionsLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    fun requestModeSwitchWithPermissions(mode: CaptureMode) {
+        if (!mode.usesCamera || PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)) {
+            viewModel.selectMode(mode)
+        } else if (PermissionNavigationHelper.isRuntimeDialogSuppressed(
+                context,
+                Manifest.permission.CAMERA,
+                settings.corePermissionsRequestedOnce
+            )
+        ) {
+            blockedPermPrompt = "Camera permission is blocked. Open App Settings -> Permissions -> Camera and select Allow."
+        } else {
+            pendingSwitchMode = mode
+            permissionsLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+        }
+    }
+
+    LaunchedEffect(pendingExternalAction) {
+        val action = pendingExternalAction ?: return@LaunchedEffect
+        onExternalActionConsumed()
+        when (action) {
+            "start_video" -> {
+                pagerState.animateScrollToPage(0)
+                if (liveState.isRecording) {
+                    requestModeSwitchWithPermissions(CaptureMode.VIDEO)
+                } else {
+                    viewModel.selectMode(CaptureMode.VIDEO)
+                    requestStartWithPermissions(CaptureMode.VIDEO)
+                }
+            }
+            "start_audio" -> {
+                pagerState.animateScrollToPage(0)
+                if (liveState.isRecording) {
+                    viewModel.selectMode(CaptureMode.AUDIO)
+                } else {
+                    viewModel.selectMode(CaptureMode.AUDIO)
+                    requestStartWithPermissions(CaptureMode.AUDIO)
+                }
+            }
