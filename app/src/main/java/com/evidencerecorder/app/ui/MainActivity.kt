@@ -322,3 +322,165 @@ private fun RecorderMainShell(
                     requestStartWithPermissions(CaptureMode.AUDIO)
                 }
             }
+            "open_files" -> {
+                pagerState.animateScrollToPage(1)
+            }
+        }
+    }
+
+    LaunchedEffect(uiMessage) {
+        val msg = uiMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearUiMessage()
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                AnimatedVisibility(
+                    visible = liveState.isRecording && pagerState.currentPage != 0,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
+                ) {
+                    FloatingMiniRecorderBar(
+                        liveState = liveState,
+                        onReturnToRecord = { scope.launch { pagerState.animateScrollToPage(0) } },
+                        onStop = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.stopRecording()
+                        }
+                    )
+                }
+
+                BgavFloatingBottomDock(
+                    currentPage = pagerState.currentPage,
+                    isRecordingOffPage = liveState.isRecording && pagerState.currentPage != 0,
+                    onSelectPage = { target ->
+                        if (pagerState.currentPage != target) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch { pagerState.animateScrollToPage(target) }
+                        }
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) { page ->
+            when (page) {
+                0 -> RecordDashboardScreen(
+                    viewModel = viewModel,
+                    isPageActive = pagerState.currentPage == 0,
+                    onRequestStart = { mode -> requestStartWithPermissions(mode) },
+                    onRequestModeSwitch = { mode -> requestModeSwitchWithPermissions(mode) },
+                    onOpenFiles = { scope.launch { pagerState.animateScrollToPage(1) } }
+                )
+                1 -> RecordingsScreen(viewModel = viewModel)
+                else -> SettingsScreen(
+                    viewModel = viewModel,
+                    permissionRefreshKey = permissionRefreshKey,
+                    onOpenPermissionsSheet = { showSetupSheet = true }
+                )
+            }
+        }
+    }
+
+    if (showSetupSheet) {
+        val setupSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                showSetupSheet = false
+                viewModel.dismissOnboarding()
+            },
+            sheetState = setupSheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            PermissionsOnboardingSheetContent(
+                context = context,
+                refreshKey = permissionRefreshKey,
+                hasAllFiles = viewModel.hasAllFilesAccess(),
+                coreRequestedOnceBefore = settings.corePermissionsRequestedOnce,
+                onRequestSingleOrBatchPerm = { perms ->
+                    permissionsLauncher.launch(perms)
+                },
+                onContinue = {
+                    showSetupSheet = false
+                    viewModel.dismissOnboarding()
+                }
+            )
+        }
+    }
+
+    blockedPermPrompt?.let { message ->
+        AlertDialog(
+            onDismissRequest = { blockedPermPrompt = null },
+            title = { Text("Enable Permission in Settings") },
+            text = { Text(message) },
+            confirmButton = {
+                Button(onClick = {
+                    blockedPermPrompt = null
+                    PermissionNavigationHelper.openAppDetailsSettings(context)
+                }) {
+                    Text("Open Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { blockedPermPrompt = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BgavFloatingBottomDock(
+    currentPage: Int,
+    isRecordingOffPage: Boolean,
+    onSelectPage: (Int) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(28.dp)),
+        color = colors.surfaceContainer,
+        shape = RoundedCornerShape(28.dp),
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Tab 0: Record (Dual Audio + Video Icon)
+            DockTabPill(
+                selected = currentPage == 0,
+                label = "Record",
+                contentDesc = "Record",
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectPage(0) }
+            ) { fg ->
+                BadgedBox(
+                    badge = {
+                        if (isRecordingOffPage) {
+                            Badge(containerColor = semantics.recordRed)
