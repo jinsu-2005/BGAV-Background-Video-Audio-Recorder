@@ -484,3 +484,165 @@ private fun BgavFloatingBottomDock(
                     badge = {
                         if (isRecordingOffPage) {
                             Badge(containerColor = semantics.recordRed)
+                        }
+                    }
+                ) {
+                    BgavDualCaptureGlyph(
+                        tint = fg,
+                        accentTint = semantics.recordRed,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            // Tab 1: Files
+            DockTabPill(
+                selected = currentPage == 1,
+                label = "Files",
+                contentDesc = "Recordings",
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectPage(1) }
+            ) { fg ->
+                Icon(
+                    imageVector = if (currentPage == 1) Icons.Rounded.VideoLibrary else Icons.Outlined.VideoLibrary,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            // Tab 2: Settings (includes About at bottom)
+            DockTabPill(
+                selected = currentPage == 2,
+                label = "Settings",
+                contentDesc = "Settings",
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectPage(2) }
+            ) { fg ->
+                Icon(
+                    imageVector = if (currentPage == 2) Icons.Rounded.Tune else Icons.Outlined.Tune,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTabPill(
+    selected: Boolean,
+    label: String,
+    contentDesc: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    iconContent: @Composable (Color) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        label = "dockPillBg"
+    )
+    val pillFg by animateColorAsState(
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        label = "dockPillFg"
+    )
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(pillBg)
+            .semantics {
+                contentDescription = contentDesc
+                role = Role.Tab
+            }
+            .tactileClick(pressedScale = 0.95f, onClick = onClick)
+            .padding(vertical = 11.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        iconContent(pillFg)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = pillFg,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun FloatingMiniRecorderBar(
+    liveState: LiveRecordingState,
+    onReturnToRecord: () -> Unit,
+    onStop: () -> Unit
+) {
+    val semantics = AppTheme.semanticColors
+    var nowElapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(liveState.isRecording) {
+        while (liveState.isRecording) {
+            nowElapsed = SystemClock.elapsedRealtime()
+            delay(500L)
+        }
+    }
+    val elapsedSec = if (liveState.sessionStartedElapsedMs > 0L) {
+        ((nowElapsed - liveState.sessionStartedElapsedMs) / 1000L).coerceAtLeast(0L)
+    } else 0L
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onReturnToRecord),
+        color = semantics.recordRedContainer,
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(semantics.recordRed)
+                )
+                Column {
+                    Text(
+                        text = "${if (liveState.captureMode.usesCamera) "REC Video" else "REC Audio"} • ${formatDurationClock(elapsedSec)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = semantics.onRecordRedContainer
+                    )
+                    Text(
+                        text = if (liveState.captureMode.usesCamera) {
+                            "${liveState.videoProfile.shortChip} • ${liveState.cameraLens.label}"
+                        } else {
+                            liveState.audioProfile.shortChip
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantics.onRecordRedContainer.copy(alpha = 0.82f)
+                    )
+                }
+            }
+            IconButton(onClick = onStop) {
+                Icon(
+                    imageVector = Icons.Rounded.Stop,
+                    contentDescription = "Stop recording",
+                    tint = semantics.recordRed
+                )
+            }
+        }
+    }
+}
