@@ -29,3 +29,34 @@ class StoragePathStructureTest {
         }
         val ts = cal.timeInMillis
 
+        val audioFile = FolderLayoutSpec.allocateUniqueFile(baseDir, isVideo = false, timestampMs = ts)
+        val videoFile = FolderLayoutSpec.allocateUniqueFile(baseDir, isVideo = true, qualityTag = "1080p30", timestampMs = ts)
+
+        assertEquals("BGAV Recorder", baseDir.name)
+        assertEquals("Audio", audioFile.parentFile?.name)
+        assertEquals("2026-12-18", audioFile.parentFile?.parentFile?.name)
+        assertTrue(audioFile.name.startsWith("AUD_") && audioFile.name.endsWith(".m4a"))
+
+        assertEquals("Video", videoFile.parentFile?.name)
+        assertEquals("2026-12-18", videoFile.parentFile?.parentFile?.name)
+        assertTrue(videoFile.name.startsWith("VID_") && videoFile.name.endsWith("_1080p30.mp4"))
+    }
+
+    @Test
+    fun collisionAppendsIncrementalSuffixInsteadOfOverwriting() {
+        val baseDir = File(tempFolder.root, AppBranding.APP_FOLDER_NAME)
+        val ts = 1_797_570_000_000L
+
+        val first = FolderLayoutSpec.allocateUniqueFile(baseDir, isVideo = false, timestampMs = ts)
+        first.writeText("sample-1")
+        val second = FolderLayoutSpec.allocateUniqueFile(baseDir, isVideo = false, timestampMs = ts)
+        second.writeText("sample-2")
+        val third = FolderLayoutSpec.allocateUniqueFile(baseDir, isVideo = false, timestampMs = ts)
+
+        assertTrue(second.name.endsWith("_2.m4a"))
+        assertTrue(third.name.endsWith("_3.m4a"))
+    }
+
+    @Test
+    fun safTreeMapperResolvesPrimaryHomeAndExternalVolumesCleanly() {
+        assertEquals(
