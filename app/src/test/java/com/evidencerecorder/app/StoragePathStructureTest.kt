@@ -60,3 +60,34 @@ class StoragePathStructureTest {
     @Test
     fun safTreeMapperResolvesPrimaryHomeAndExternalVolumesCleanly() {
         assertEquals(
+            "/storage/emulated/0/Movies/BGAV",
+            SafTreePathMapper.mapTreeDocumentIdToPath("primary:Movies/BGAV", "/storage/emulated/0")
+        )
+        assertEquals(
+            "/storage/emulated/0/Documents/Clips",
+            SafTreePathMapper.mapTreeDocumentIdToPath("home:Clips", "/storage/emulated/0")
+        )
+        assertEquals(
+            "/storage/1A2B-3C4D/Recordings",
+            SafTreePathMapper.mapTreeDocumentIdToPath("1A2B-3C4D:Recordings", "/storage/emulated/0")
+        )
+        assertNull(SafTreePathMapper.mapTreeDocumentIdToPath("primary:../etc", "/storage/emulated/0"))
+
+        assertEquals(
+            "Internal storage / Movies / BGAV",
+            SafTreePathMapper.formatReadablePath("/storage/emulated/0/Movies/BGAV", "/storage/emulated/0")
+        )
+    }
+
+    @Test
+    fun defaultRecorderSettingsAlwaysUsesUniversalDefaultSavePath() {
+        val defaults = RecorderSettings()
+        assertFalse(defaults.hasCustomSavePath)
+
+        val customized = defaults.copy(
+            customSaveTreeUri = "content://com.android.externalstorage.documents/tree/primary%3AMovies",
+            customSaveDirPath = "/storage/emulated/0/Movies"
+        )
+        assertTrue(customized.hasCustomSavePath)
+    }
+}
