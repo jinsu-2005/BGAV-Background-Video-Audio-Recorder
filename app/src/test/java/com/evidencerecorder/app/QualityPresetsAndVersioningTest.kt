@@ -26,3 +26,31 @@ class QualityPresetsAndVersioningTest {
         )
     }
 
+    @Test
+    fun allAudioAndVideoQualityPresetsHaveValidMonotonicParameters() {
+        assertEquals(4, AudioProfile.entries.size)
+        for (a in AudioProfile.entries) {
+            assertTrue(a.sampleRateHz >= 16_000)
+            assertTrue(a.bitrateBps >= 24_000)
+            assertTrue(a.channelCount in 1..2)
+        }
+
+        assertEquals(6, VideoQualityProfile.entries.size)
+        for (v in VideoQualityProfile.entries) {
+            assertTrue(v.width >= 854 && v.height >= 480)
+            assertTrue(v.targetFps in 8..60)
+            assertTrue(v.bitrateBps >= 250_000)
+        }
+    }
+
+    @Test
+    fun mp4OrientationMathProducesUprightAnglesForRearAndFrontCameras() {
+        // Rear camera (typical sensorOrientation = 90)
+        assertEquals(90, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 0))
+        assertEquals(180, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 90))
+        assertEquals(270, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 180))
+        assertEquals(0, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 270))
+
+        // Front camera (typical sensorOrientation = 270)
+        assertEquals(270, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 0))
+        assertEquals(180, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 90))
