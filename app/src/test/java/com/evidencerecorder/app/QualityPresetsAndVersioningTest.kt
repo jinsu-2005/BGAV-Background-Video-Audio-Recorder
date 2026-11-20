@@ -54,3 +54,32 @@ class QualityPresetsAndVersioningTest {
         // Front camera (typical sensorOrientation = 270)
         assertEquals(270, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 0))
         assertEquals(180, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 90))
+        assertEquals(90, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 180))
+        assertEquals(0, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 270))
+    }
+
+    @Test
+    fun orientationHysteresisPreventsDiagonalJitter() {
+        // Within 45 + 25 = 70 degrees of current quadrant (0), stays 0
+        assertEquals(0, DeviceOrientationTracker.quantizeWithHysteresis(60, currentQuadrant = 0))
+        // Once tilted firmly to 85 degrees clockwise, snaps cleanly to 90
+        assertEquals(90, DeviceOrientationTracker.quantizeWithHysteresis(85, currentQuadrant = 0))
+    }
+
+    @Test
+    fun buildConfigFollowsTwoPartMajorMinorVersionFormat() {
+        assertTrue(
+            "versionName '${BuildConfig.VERSION_NAME}' must follow MAJOR.MINOR format",
+            Regex("^\\d+\\.\\d+$").matches(BuildConfig.VERSION_NAME)
+        )
+        assertTrue("versionCode must be positive", BuildConfig.VERSION_CODE >= 1)
+    }
+
+    @Test
+    fun compactByteFormatterAvoidsZeroPointZeroMb() {
+        assertEquals("0 KB", formatBytesCompact(0L))
+        assertEquals("18 KB", formatBytesCompact(18_432L))
+        assertEquals("1.5 MB", formatBytesCompact(1_572_864L))
+        assertEquals("2.00 GB", formatBytesCompact(2L * 1_073_741_824L))
+    }
+}
