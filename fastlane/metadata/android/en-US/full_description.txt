@@ -1,0 +1,9 @@
+BGAV: Background Video Recorder (BGAV Rec) is a 100% offline, zero-ad native Android audio and video recorder engineered for crash-resilient background and screen-off capture.
+
+Key Features:
+• Zero Internet Permission — Verified at the OS manifest level; recordings never leave your device.
+• Background & Screen-Off Capture — Transparent Android foreground service with instant camera preview toggle and floating quick-control widget.
+• Crash-Resilient 2-Second Fragmented MP4 — Streams directly to playable .m4a and .mp4 files organized by date (<Folder>/<YYYY-MM-DD>/Audio & Video).
+• Hardware HEVC (H.265) & H.264 (AVC) — Six video presets from 480p 8fps endurance mode up to 4K 30fps Ultra HD, plus four voice & studio audio presets (24–160 kbps).
+• Universal Default + Custom Save Folder — Saves to Internal storage / BGAV Recorder by default, with optional custom folder picker and 1-tap reset.
+• Material You Adaptive 120Hz UI — Dynamic wallpaper color support, Light/Dark themes, video frame thumbnails, and upright fullscreen playback.
