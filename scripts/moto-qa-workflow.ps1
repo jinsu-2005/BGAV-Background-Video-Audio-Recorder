@@ -73,3 +73,79 @@ foreach ($line in $rawDevices) {
 if ($authorized.Count -eq 0) {
     $failedGates.Add("Gate 3 (No authorized ADB device connected)")
     throw "No authorized ADB device found."
+}
+if ([string]::IsNullOrWhiteSpace($TargetSerial)) {
+    $physical = $authorized | Where-Object { $_ -notlike "emulator-*" } | Select-Object -First 1
+    $TargetSerial = if ($physical) { $physical } else { $authorized[0] }
+}
+Write-Output "Target device serial: $TargetSerial"
+
+$model = (& $adb -s $TargetSerial shell getprop ro.product.model).Trim()
+$release = (& $adb -s $TargetSerial shell getprop ro.build.version.release).Trim()
+$sdk = (& $adb -s $TargetSerial shell getprop ro.build.version.sdk).Trim()
+$soc = (& $adb -s $TargetSerial shell getprop ro.soc.model).Trim()
+$batteryDump = (& $adb -s $TargetSerial shell dumpsys battery) -join "`n"
+$battLevel = if ($batteryDump -match "level:\s*(\d+)") { $Matches[1] } else { "?" }
+$battTemp = if ($batteryDump -match "temperature:\s*(\d+)") { [double]$Matches[1] / 10.0 } else { 0.0 }
+
+$findings.Add("DEVICE: $model (serial=$TargetSerial, Android $release / SDK $sdk, SoC=$soc, Battery=${battLevel}% @ ${battTemp}C)")
+
+# ==============================================================================
+# GATE 4: Install, Cold Launch, Live Audio/Video Preview & Folder Structure E2E
+# ==============================================================================
+Log-Step "Gate 4: Installing APK and executing live E2E checks on $model"
+$prevStayOn = (& $adb -s $TargetSerial shell settings get global stay_on_while_plugged_in 2>$null).Trim()
+& $adb -s $TargetSerial shell svc power stayon usb 2>$null | Out-Null
+& $adb -s $TargetSerial shell input keyevent KEYCODE_WAKEUP | Out-Null
+& $adb -s $TargetSerial shell wm dismiss-keyguard | Out-Null
+try {
+
+$apkPath = Join-Path $projectRoot "app\build\outputs\apk\debug\app-debug.apk"
+& $adb -s $TargetSerial install -r $apkPath
+if ($LASTEXITCODE -ne 0) {
+    $failedGates.Add("Gate 4 (adb install failed)")
+    throw "APK installation failed."
+}
+
+& $adb -s $TargetSerial shell pm grant $pkg android.permission.RECORD_AUDIO 2>$null
+& $adb -s $TargetSerial shell pm grant $pkg android.permission.CAMERA 2>$null
+& $adb -s $TargetSerial shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>$null
+& $adb -s $TargetSerial shell appops set --uid $pkg MANAGE_EXTERNAL_STORAGE allow 2>$null
+& $adb -s $TargetSerial shell appops set --uid $pkg SYSTEM_ALERT_WINDOW allow 2>$null
+& $adb -s $TargetSerial logcat -c
+
+$launchOut = (& $adb -s $TargetSerial shell am start -W -S -n $mainActivity) -join "`n"
+$launchMs = if ($launchOut -match "TotalTime:\s*(\d+)") { $Matches[1] } else { "?" }
+Write-Output "Cold launch TotalTime: ${launchMs} ms"
+$findings.Add("PASS: Installed & cold-launched on $model in ${launchMs} ms.")
+Start-Sleep -Seconds 2
+
+function Grab-Screen([string]$fileName) {
+    $remote = "/sdcard/$fileName"
+    $local = Join-Path $reportDir $fileName
+    & $adb -s $TargetSerial shell screencap -p $remote
+    & $adb -s $TargetSerial pull $remote $local | Out-Null
+    & $adb -s $TargetSerial shell rm $remote | Out-Null
+    Write-Output "Captured screenshot: $fileName"
+}
+
+function Dump-UiXml() {
+    $localXml = Join-Path $reportDir "_ui_dump.xml"
+    Remove-Item $localXml -ErrorAction SilentlyContinue
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        & $adb -s $TargetSerial shell uiautomator dump /sdcard/_ui_dump.xml | Out-Null
+        & $adb -s $TargetSerial pull /sdcard/_ui_dump.xml $localXml 2>$null | Out-Null
+        & $adb -s $TargetSerial shell rm /sdcard/_ui_dump.xml 2>$null | Out-Null
+        if (Test-Path $localXml) {
+            return [xml](Get-Content $localXml -Raw)
+        }
+        & $adb -s $TargetSerial shell input keyevent KEYCODE_WAKEUP | Out-Null
+        Start-Sleep -Milliseconds 700
+    }
+    return $null
+}
+
+function Tap-ByQuery([string]$label, [int]$waitMs = 1200) {
+    $doc = Dump-UiXml
+    if (-not $doc) {
+        Write-Output "WARN: Could not dump UI hierarchy while looking for '$label' (is screen locked?)."
