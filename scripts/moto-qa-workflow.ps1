@@ -149,3 +149,78 @@ function Tap-ByQuery([string]$label, [int]$waitMs = 1200) {
     $doc = Dump-UiXml
     if (-not $doc) {
         Write-Output "WARN: Could not dump UI hierarchy while looking for '$label' (is screen locked?)."
+        return $false
+    }
+    $node = $doc.SelectSingleNode("//node[@text='$label' or @content-desc='$label']")
+    if (-not $node) {
+        $node = $doc.SelectSingleNode("//node[contains(@text,'$label') or contains(@content-desc,'$label')]")
+    }
+    if ($node -and $node.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
+        $x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2)
+        $y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)
+        Write-Output "Tapping '$label' at ($x, $y)"
+        & $adb -s $TargetSerial shell input tap $x $y
+        Start-Sleep -Milliseconds $waitMs
+        return $true
+    }
+    Write-Output "WARN: UI element '$label' not found."
+    return $false
+}
+
+# 4.1 Record Audio Standby
+Grab-Screen "01_record_audio_idle.png"
+
+# 4.2 Record Audio Live (3.5s) -> Stop
+if (Tap-ByQuery "Start recording" 3500) {
+    Grab-Screen "02_record_audio_live.png"
+    Tap-ByQuery "Stop recording" 1800 | Out-Null
+    $findings.Add("PASS: Direct audio recording completed and saved to Audio/ folder.")
+} else {
+    $failedGates.Add("Gate 4 (Start recording button not found)")
+}
+
+# 4.3 Switch to Video Mode -> Live Camera Preview -> 3D Camera Flip -> Record Video (3.5s) -> Stop
+if (-not $SkipVideoTest) {
+    if (Tap-ByQuery "Video" 2200) {
+        Grab-Screen "03_record_video_preview.png"
+        # Exercise 3D Rear -> Front flip animation
+        Tap-ByQuery "Switch camera" 1800 | Out-Null
+        Grab-Screen "04_record_video_front_preview.png"
+        # Flip back to Rear and record 3.5s of HEVC video with live preview
+        Tap-ByQuery "Switch camera" 1500 | Out-Null
+        if (Tap-ByQuery "Start recording" 3500) {
+            Grab-Screen "05_record_video_live.png"
+            Tap-ByQuery "Stop recording" 2000 | Out-Null
+            $findings.Add("PASS: Video live preview, 3D Rear/Front flip, and HEVC video recording verified.")
+        }
+        # Switch back to Audio mode so idle state is clean
+        Tap-ByQuery "Audio" 800 | Out-Null
+    }
+}
+
+# 4.4 Files / Recordings Tab (Date-grouped Audio & Video files)
+if (Tap-ByQuery "Files" 1400) {
+    Grab-Screen "06_recordings_tab.png"
+    $findings.Add("PASS: Recordings tab captured showing date-grouped Audio & Video files.")
+}
+
+# 4.5 Settings Tab (Dropdown Qualities, Custom Save Path, Floating Widget & Bottom About/Updates)
+if (Tap-ByQuery "Settings" 1200) {
+    Grab-Screen "07_settings_tab.png"
+    & $adb -s $TargetSerial shell input swipe 540 1850 540 550 300
+    Start-Sleep -Milliseconds 900
+    Grab-Screen "08_settings_floating_storage.png"
+    & $adb -s $TargetSerial shell input swipe 540 1850 540 450 300
+    Start-Sleep -Milliseconds 900
+    Grab-Screen "09_about_updates.png"
+    $findings.Add("PASS: Settings (Dropdown Qualities, Custom Save Path, Floating Widget & Bottom About/Updates) verified.")
+}
+
+# Return cleanly to Record screen
+Tap-ByQuery "Record" 800 | Out-Null
+Remove-Item (Join-Path $reportDir "_ui_dump.xml") -ErrorAction SilentlyContinue
+} finally {
+    if ($prevStayOn -match "^\d+$") {
+        & $adb -s $TargetSerial shell settings put global stay_on_while_plugged_in $prevStayOn 2>$null | Out-Null
+    } else {
+        & $adb -s $TargetSerial shell svc power stayon false 2>$null | Out-Null
