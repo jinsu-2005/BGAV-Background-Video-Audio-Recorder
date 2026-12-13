@@ -224,3 +224,79 @@ Remove-Item (Join-Path $reportDir "_ui_dump.xml") -ErrorAction SilentlyContinue
         & $adb -s $TargetSerial shell settings put global stay_on_while_plugged_in $prevStayOn 2>$null | Out-Null
     } else {
         & $adb -s $TargetSerial shell svc power stayon false 2>$null | Out-Null
+    }
+}
+
+# 4.7 Verify real `BGAV Recorder/<YYYY-MM-DD>/Audio/` and `/Video/` filesystem paths on Moto G57 Power!
+$today = Get-Date -Format "yyyy-MM-dd"
+$audioLs = (& $adb -s $TargetSerial shell "ls -la '/sdcard/BGAV Recorder/$today/Audio' 2>&1") -join "`n"
+$videoLs = (& $adb -s $TargetSerial shell "ls -la '/sdcard/BGAV Recorder/$today/Video' 2>&1") -join "`n"
+Write-Output "`n--- ON-DEVICE AUDIO FOLDER (/sdcard/BGAV Recorder/$today/Audio) ---`n$audioLs"
+Write-Output "`n--- ON-DEVICE VIDEO FOLDER (/sdcard/BGAV Recorder/$today/Video) ---`n$videoLs"
+if ($audioLs -match "AUD_.*\.m4a") {
+    $findings.Add("PASS: Verified real .m4a audio file inside /sdcard/BGAV Recorder/$today/Audio/.")
+} else {
+    $failedGates.Add("Gate 4 (Expected .m4a file not found under /sdcard/BGAV Recorder/$today/Audio)")
+}
+if (-not $SkipVideoTest) {
+    if ($videoLs -match "VID_.*\.mp4") {
+        $findings.Add("PASS: Verified real .mp4 video file inside /sdcard/BGAV Recorder/$today/Video/.")
+    } else {
+        $failedGates.Add("Gate 4 (Expected .mp4 file not found under /sdcard/BGAV Recorder/$today/Video)")
+    }
+}
+
+# ==============================================================================
+# GATE 5: RAM Footprint & Logcat Crash/ANR/Codec Audit
+# ==============================================================================
+Log-Step "Gate 5: Measuring RAM footprint and auditing logcat"
+$appPid = (& $adb -s $TargetSerial shell pidof $pkg).Trim()
+$memOut = (& $adb -s $TargetSerial shell "dumpsys meminfo $pkg | grep 'TOTAL PSS'") -join " "
+Write-Output "Memory: $memOut"
+if ($memOut) { $findings.Add("TELEMETRY: RAM $memOut") }
+
+$logDump = (& $adb -s $TargetSerial logcat -d) -join "`n"
+$logFile = Join-Path $reportDir "logcat_app.txt"
+if ($appPid) {
+    (& $adb -s $TargetSerial logcat -d --pid=$appPid) | Out-File -FilePath $logFile -Encoding utf8
+} else {
+    $failedGates.Add("Gate 5 (App process not alive after E2E suite)")
+}
+
+$criticalPatterns = @(
+    "FATAL EXCEPTION",
+    "ANR in $pkg",
+    "MediaCodec\.CodecException",
+    "CameraAccessException",
+    "ForegroundServiceStartNotAllowedException"
+)
+foreach ($pat in $criticalPatterns) {
+    if ($logDump -match $pat) {
+        $failedGates.Add("Gate 5 (Logcat matched critical pattern: $pat)")
+    }
+}
+
+$statusHeader = if ($failedGates.Count -eq 0) { "PASSED" } else { "FAILED ($($failedGates.Count) issue(s))" }
+$reportContent = @(
+    "# Moto G57 Power Continuous QA Report",
+    "",
+    "- **Timestamp:** $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')",
+    "- **Status:** $statusHeader",
+    "- **App PID:** $appPid",
+    "",
+    "## Gate Findings"
+) + ($findings | ForEach-Object { "- $_" })
+
+if ($failedGates.Count -gt 0) {
+    $reportContent += ""
+    $reportContent += "## Failed Gates"
+    $reportContent += ($failedGates | ForEach-Object { "- **FAIL:** $_" })
+}
+
+$reportPath = Join-Path $reportDir "report.md"
+$reportContent -join "`n" | Out-File -FilePath $reportPath -Encoding utf8
+Write-Output "`n=== QA REPORT SAVED: $reportPath ==="
+Get-Content $reportPath
+
+if ($failedGates.Count -gt 0) { exit 1 }
+exit 0
