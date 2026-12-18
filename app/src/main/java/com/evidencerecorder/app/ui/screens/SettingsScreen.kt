@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2025-2026 Jinsu (@jinsu-2005)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.evidencerecorder.app.ui.screens
 
 import android.Manifest
@@ -53,6 +58,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -63,12 +69,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +137,7 @@ fun SettingsScreen(
 
     var videoDropdownExpanded by remember { mutableStateOf(false) }
     var audioDropdownExpanded by remember { mutableStateOf(false) }
+    var showLegalSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -648,9 +657,57 @@ fun SettingsScreen(
                     else -> "H.264 Hardware"
                 }
                 CompactInfoRow("Network", "Zero Internet • 100% Offline", semantics.verifiedGreen)
+                CompactInfoRow("Edition", BuildConfig.DIST_CHANNEL)
                 CompactInfoRow("Encoder", hwCodec)
                 CompactInfoRow("Device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
-                CompactInfoRow("Developer", "${AppBranding.DEVELOPER_NAME} (${AppBranding.DEVELOPER_HANDLE})")
+                CompactInfoRow("Original Creator", "${AppBranding.DEVELOPER_NAME} (${AppBranding.DEVELOPER_HANDLE})")
+                CompactInfoRow("License", "${AppBranding.LICENSE_NAME} (${AppBranding.LICENSE_SPDX})", colors.primary)
+
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+
+                // Mandatory GPLv3 §5(d) & §7(b) Interactive Legal Notice & Creator Rights Trigger
+                Surface(
+                    color = colors.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showLegalSheet = true }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "License, Creator Rights & Contribute",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = AppBranding.COPYRIGHT_NOTICE,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant)
+                    }
+                }
 
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 
@@ -740,6 +797,145 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    if (showLegalSheet) {
+        val legalSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showLegalSheet = false },
+            sheetState = legalSheetState,
+            containerColor = colors.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "License & Creator Rights",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface
+                )
+
+                Surface(
+                    color = colors.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Original Creator & Copyright",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary
+                        )
+                        Text(
+                            text = AppBranding.COPYRIGHT_NOTICE,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = "${AppBranding.APP_FULL_NAME} • ${AppBranding.LICENSE_NAME} (${AppBranding.LICENSE_SPDX})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Surface(
+                    color = colors.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Fork & Attribution Requirement (GPLv3 §5d & §7b)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary
+                        )
+                        Text(
+                            text = AppBranding.SECTION_7B_ATTRIBUTION_RULE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Surface(
+                    color = colors.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Brand & Trademark Reservation (GPLv3 §7e)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary
+                        )
+                        Text(
+                            text = AppBranding.TRADEMARK_NOTICE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Surface(
+                    color = colors.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Open-Source Libraries (100% Apache-2.0)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary
+                        )
+                        Text(
+                            text = "• AndroidX Core, Lifecycle, Activity Compose & DataStore\n• Jetpack Compose & Material 3\n• AndroidX Media3 (Muxer, Container, ExoPlayer & UI)\n• Kotlin Standard Library & Coroutines",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { openExternalBrowser(context, AppBranding.GITHUB_LICENSE_URL) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("GPLv3 Text")
+                    }
+                    FilledTonalButton(
+                        onClick = { openExternalBrowser(context, AppBranding.GITHUB_CONTRIBUTING_URL) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Contribute")
+                    }
+                }
+            }
+        }
     }
 }
 
