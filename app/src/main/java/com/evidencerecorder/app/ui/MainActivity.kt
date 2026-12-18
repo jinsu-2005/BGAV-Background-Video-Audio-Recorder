@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2025-2026 Jinsu (@jinsu-2005)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.evidencerecorder.app.ui
 
 import android.Manifest
