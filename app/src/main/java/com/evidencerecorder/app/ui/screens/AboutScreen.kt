@@ -78,6 +78,7 @@ import com.evidencerecorder.app.BuildConfig
 import com.evidencerecorder.app.R
 import com.evidencerecorder.app.config.AppBranding
 import com.evidencerecorder.app.ui.MainViewModel
+import com.evidencerecorder.app.ui.components.DeviceSpecFormatter
 import com.evidencerecorder.app.ui.components.tactileClick
 import com.evidencerecorder.app.ui.theme.AppTheme
 
@@ -349,9 +350,16 @@ fun AboutScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
+                        val deviceLabel = "${DeviceSpecFormatter.formatDeviceDisplayName(Build.MANUFACTURER, Build.MODEL)} (${Build.DEVICE})"
+                        val chipsetLabel = DeviceSpecFormatter.formatChipsetAndAbi(socModel, Build.SUPPORTED_ABIS.firstOrNull())
+                        val androidLabel = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ${Build.DISPLAY}"
+
                         AboutSpecRow("Network", "Zero Internet • 100% Offline", semantics.verifiedGreen)
                         AboutSpecRow("Encoder", hwCodec)
-                        AboutSpecRow("Device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
+                        AboutSpecRow("Device", deviceLabel)
+                        AboutSpecRow("Chipset", chipsetLabel)
+                        AboutSpecRow("Android", androidLabel)
                         Spacer(modifier = Modifier.height(2.dp))
                         OutlinedButton(
                             onClick = {

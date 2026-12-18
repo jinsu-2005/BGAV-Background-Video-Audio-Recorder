@@ -46,6 +46,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Transparent Foreground Service saving crash-safe 2-second fragmented MP4 recordings directly into:
@@ -70,6 +71,9 @@ class EvidenceRecordingService : Service() {
         private val _liveState = MutableStateFlow(LiveRecordingState())
         val liveState: StateFlow<LiveRecordingState> = _liveState.asStateFlow()
 
+        @Volatile
+        private var activeInstance: EvidenceRecordingService? = null
+
         fun startRecording(
             context: Context,
             mode: CaptureMode,
@@ -84,9 +88,16 @@ class EvidenceRecordingService : Service() {
         }
 
         fun stopRecording(context: Context) {
-            context.startService(
-                Intent(context, EvidenceRecordingService::class.java).apply { action = ACTION_STOP }
-            )
+            val inst = activeInstance
+            if (inst != null) {
+                inst.requestStopNow()
+                return
+            }
+            runCatching {
+                context.startService(
+                    Intent(context, EvidenceRecordingService::class.java).apply { action = ACTION_STOP }
+                )
+            }
         }
 
         fun switchCaptureMode(context: Context, mode: CaptureMode) {
@@ -177,9 +188,17 @@ class EvidenceRecordingService : Service() {
 
     private var tickerJob: Job? = null
     private var lowStorageNotified: Boolean = false
+    private val stopRequested = AtomicBoolean(false)
+
+    internal fun requestStopNow() {
+        if (stopRequested.compareAndSet(false, true)) {
+            serviceScope.launch { stopSessionInternal() }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         val app = application as EvidenceRecorderApp
         recordingsRepository = app.container.recordingsRepository
         settingsRepository = app.container.settingsRepository
@@ -236,7 +255,7 @@ class EvidenceRecordingService : Service() {
                 videoPipeline?.setZoomRatio(zoom)
             }
             ACTION_STOP -> {
-                serviceScope.launch { stopSessionInternal() }
+                requestStopNow()
             }
         }
         return START_NOT_STICKY
@@ -296,6 +315,7 @@ class EvidenceRecordingService : Service() {
         }
 
         acquireWakeLock()
+        stopRequested.set(false)
         lowStorageNotified = false
         currentPartNumber = 1
         if (activeMode.usesCamera) {
@@ -829,7 +849,10 @@ class EvidenceRecordingService : Service() {
     }
 
     override fun onDestroy() {
-        if (_liveState.value.isRecording) {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        if (_liveState.value.isRecording && stopRequested.compareAndSet(false, true)) {
             runBlocking(Dispatchers.IO) { stopSessionInternal() }
         }
         orientationTracker?.stop()

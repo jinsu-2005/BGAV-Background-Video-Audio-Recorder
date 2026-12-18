@@ -14,6 +14,8 @@ import com.evidencerecorder.app.config.StorageRateCalculator
 import com.evidencerecorder.app.config.VideoCodecPreference
 import com.evidencerecorder.app.config.VideoQualityProfile
 import com.evidencerecorder.app.recording.DeviceOrientationTracker
+import com.evidencerecorder.app.recording.FloatingRadialLayoutMath
+import com.evidencerecorder.app.ui.components.DeviceSpecFormatter
 import com.evidencerecorder.app.ui.components.formatBytesCompact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,11 +45,82 @@ class QualityPresetsAndVersioningTest {
         val defaults = RecorderSettings()
         assertEquals(AutoSplitInterval.OFF, defaults.autoSplitInterval)
         assertFalse(defaults.floatingButtonEnabled)
+        assertEquals(32, SettingsRepository.DEFAULT_WIDGET_SIZE_DP)
+        assertEquals(32, defaults.floatingButtonSizeDp)
+        assertTrue(defaults.showFloatingTimer)
         assertTrue(defaults.floatingButtonSizeDp in SettingsRepository.MIN_WIDGET_SIZE_DP..SettingsRepository.MAX_WIDGET_SIZE_DP)
         assertEquals(28, SettingsRepository.MIN_WIDGET_SIZE_DP)
         assertFalse(defaults.micRequestedOnce)
         assertFalse(defaults.cameraRequestedOnce)
         assertFalse(defaults.notificationsRequestedOnce)
+    }
+
+    @Test
+    fun semicircleFloatingRadialMenuOrientsCorrectlyInAllScreenZones() {
+        val screenW = 1080
+        val topClearance = 360f
+        assertEquals(
+            FloatingRadialLayoutMath.RadialAnchorZone.LEFT_EDGE,
+            FloatingRadialLayoutMath.resolveZone(80f, 900f, screenW, topClearance)
+        )
+        assertEquals(
+            FloatingRadialLayoutMath.RadialAnchorZone.RIGHT_EDGE,
+            FloatingRadialLayoutMath.resolveZone(1000f, 900f, screenW, topClearance)
+        )
+        assertEquals(
+            FloatingRadialLayoutMath.RadialAnchorZone.CENTER_ABOVE,
+            FloatingRadialLayoutMath.resolveZone(540f, 900f, screenW, topClearance)
+        )
+        assertEquals(
+            FloatingRadialLayoutMath.RadialAnchorZone.CENTER_BELOW,
+            FloatingRadialLayoutMath.resolveZone(540f, 200f, screenW, topClearance)
+        )
+
+        val leftOffsets = FloatingRadialLayoutMath.computeButtonOffsets(
+            FloatingRadialLayoutMath.RadialAnchorZone.LEFT_EDGE, 3, 180f
+        )
+        assertEquals(3, leftOffsets.size)
+        assertTrue("Left-edge semicircle must open rightward (dx > 0)", leftOffsets.all { it.first > 0f })
+
+        val rightOffsets = FloatingRadialLayoutMath.computeButtonOffsets(
+            FloatingRadialLayoutMath.RadialAnchorZone.RIGHT_EDGE, 4, 180f
+        )
+        assertEquals(4, rightOffsets.size)
+        assertTrue("Right-edge semicircle must open leftward (dx < 0)", rightOffsets.all { it.first < 0f })
+
+        val aboveOffsets = FloatingRadialLayoutMath.computeButtonOffsets(
+            FloatingRadialLayoutMath.RadialAnchorZone.CENTER_ABOVE, 3, 180f
+        )
+        assertTrue("Center-above semicircle must open upward (dy < 0)", aboveOffsets.all { it.second < 0f })
+
+        val belowOffsets = FloatingRadialLayoutMath.computeButtonOffsets(
+            FloatingRadialLayoutMath.RadialAnchorZone.CENTER_BELOW, 3, 180f
+        )
+        assertTrue("Center-below semicircle must open downward (dy > 0)", belowOffsets.all { it.second > 0f })
+    }
+
+    @Test
+    fun deviceSpecFormatterCleansManufacturerModelAndChipset() {
+        assertEquals(
+            "Motorola Moto G57 Power",
+            DeviceSpecFormatter.formatDeviceDisplayName("motorola", "moto g57 power")
+        )
+        assertEquals(
+            "Google Pixel 9 Pro",
+            DeviceSpecFormatter.formatDeviceDisplayName("Google", "Google Pixel 9 Pro")
+        )
+        assertEquals(
+            "Samsung SM-S928B",
+            DeviceSpecFormatter.formatDeviceDisplayName("samsung", "SM-S928B")
+        )
+        assertEquals(
+            "SM6435 • arm64-v8a",
+            DeviceSpecFormatter.formatChipsetAndAbi("SM6435", "arm64-v8a")
+        )
+        assertEquals(
+            "arm64-v8a",
+            DeviceSpecFormatter.formatChipsetAndAbi("unknown", "arm64-v8a")
+        )
     }
 
     @Test

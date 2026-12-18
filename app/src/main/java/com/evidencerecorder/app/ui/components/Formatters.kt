@@ -26,3 +26,34 @@ fun formatDurationClock(totalSeconds: Long): String {
     return if (h > 0) String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
+
+object DeviceSpecFormatter {
+    fun formatDeviceDisplayName(manufacturer: String, model: String): String {
+        val cleanMfg = manufacturer.trim()
+        val cleanModel = model.trim()
+        val combined = when {
+            cleanMfg.isEmpty() -> cleanModel
+            cleanModel.isEmpty() -> cleanMfg
+            cleanModel.lowercase(Locale.US).startsWith(cleanMfg.lowercase(Locale.US)) -> cleanModel
+            else -> "$cleanMfg $cleanModel"
+        }
+        return combined
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { token ->
+                if (token.any { it.isUpperCase() }) {
+                    token
+                } else {
+                    token.replaceFirstChar { ch ->
+                        if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+                    }
+                }
+            }
+    }
+
+    fun formatChipsetAndAbi(socModel: String?, primaryAbi: String?): String {
+        val soc = socModel?.trim()?.takeIf { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+        val abi = primaryAbi?.trim()?.takeIf { it.isNotEmpty() && !it.equals("unknown", ignoreCase = true) }
+        return listOfNotNull(soc, abi).joinToString(" • ").ifEmpty { "Unknown" }
+    }
+}

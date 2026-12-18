@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 data class PreviewBufferMetrics(
@@ -108,6 +109,9 @@ object CameraPreviewHub {
     private var activeRecordingListener: ActivePipelinePreviewListener? = null
 
     @Volatile
+    private var activeRecordingZoomApplier: ((Float) -> Unit)? = null
+
+    @Volatile
     private var standbyController: StandbyCameraPreviewController? = null
 
     @Volatile
@@ -130,11 +134,16 @@ object CameraPreviewHub {
         _zoomState.value = CameraZoomState(minZoom = minZoom, maxZoom = maxZoom, currentZoom = clamped)
     }
 
+    fun setActiveRecordingZoomApplier(applier: ((Float) -> Unit)?) {
+        activeRecordingZoomApplier = applier
+    }
+
     fun setZoomRatio(zoom: Float): Float {
         val cur = _zoomState.value
         val clamped = zoom.coerceIn(cur.minZoom, cur.maxZoom)
         _zoomState.value = cur.copy(currentZoom = clamped)
         standbyController?.setZoomRatio(clamped)
+        activeRecordingZoomApplier?.invoke(clamped)
         return clamped
     }
 
@@ -143,6 +152,7 @@ object CameraPreviewHub {
         val target = 1f.coerceIn(cur.minZoom, cur.maxZoom)
         _zoomState.value = cur.copy(currentZoom = target)
         standbyController?.setZoomRatio(target)
+        activeRecordingZoomApplier?.invoke(target)
     }
 
     fun prepareForRecordingStartSync() {
@@ -236,6 +246,8 @@ private class StandbyCameraPreviewController(
     @Volatile
     private var activeZoomRatio: Float = initialZoomRatio
 
+    private val zoomPostPending = AtomicBoolean(false)
+
     private val cameraClosedLatch = CountDownLatch(1)
 
     private var thread: HandlerThread? = null
@@ -249,12 +261,15 @@ private class StandbyCameraPreviewController(
         activeZoomRatio = zoom
         val h = handler ?: return
         if (closed) return
-        h.post {
-            if (closed) return@post
-            val cam = cameraDevice ?: return@post
-            val session = captureSession ?: return@post
-            val surf = previewSurface ?: return@post
-            applyRepeatingPreviewRequest(cam, session, surf, h)
+        if (zoomPostPending.compareAndSet(false, true)) {
+            h.post {
+                zoomPostPending.set(false)
+                if (closed) return@post
+                val cam = cameraDevice ?: return@post
+                val session = captureSession ?: return@post
+                val surf = previewSurface ?: return@post
+                applyRepeatingPreviewRequest(cam, session, surf, h)
+            }
         }
     }
 

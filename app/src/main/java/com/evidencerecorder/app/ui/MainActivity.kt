@@ -590,12 +590,17 @@ private fun DockTabPill(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
+    val isDark = AppTheme.isDark
     val pillBg by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.88f) else Color.Transparent,
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = if (isDark) 0.88f else 0.96f) else Color.Transparent,
         label = "dockPillBg"
     )
     val pillFg by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        targetValue = if (selected) {
+            colors.onPrimaryContainer
+        } else {
+            colors.onSurface.copy(alpha = if (isDark) 0.72f else 0.78f)
+        },
         label = "dockPillFg"
     )
     val shape = RoundedCornerShape(23.dp)

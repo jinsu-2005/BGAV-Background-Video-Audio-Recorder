@@ -6,6 +6,9 @@
 package com.evidencerecorder.app.recording
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -17,8 +20,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import androidx.core.content.ContextCompat
-import com.evidencerecorder.app.R
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -30,8 +32,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.evidencerecorder.app.R
 import com.evidencerecorder.app.config.RecorderSettings
 import com.evidencerecorder.app.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -40,20 +47,95 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Ultra-lightweight (<50 KB RAM) native Canvas background floating quick-control widget.
+ * Pure orientation-aware semicircle geometry for the background floating radial menu.
+ * Screen coordinate convention: 0 deg = right, -90 deg = up, 180 deg = left, +90 deg = down.
+ */
+object FloatingRadialLayoutMath {
+
+    enum class RadialAnchorZone {
+        LEFT_EDGE,
+        RIGHT_EDGE,
+        CENTER_ABOVE,
+        CENTER_BELOW
+    }
+
+    fun resolveZone(
+        centerX: Float,
+        centerY: Float,
+        screenWidth: Int,
+        topClearancePx: Float
+    ): RadialAnchorZone {
+        val safeW = screenWidth.coerceAtLeast(1).toFloat()
+        return when {
+            centerX < safeW * 0.28f -> RadialAnchorZone.LEFT_EDGE
+            centerX > safeW * 0.72f -> RadialAnchorZone.RIGHT_EDGE
+            centerY < topClearancePx -> RadialAnchorZone.CENTER_BELOW
+            else -> RadialAnchorZone.CENTER_ABOVE
+        }
+    }
+
+    fun computeButtonAnglesDeg(zone: RadialAnchorZone, count: Int): List<Float> {
+        if (count <= 0) return emptyList()
+        if (count == 1) {
+            return listOf(
+                when (zone) {
+                    RadialAnchorZone.LEFT_EDGE -> 0f
+                    RadialAnchorZone.RIGHT_EDGE -> 180f
+                    RadialAnchorZone.CENTER_ABOVE -> -90f
+                    RadialAnchorZone.CENTER_BELOW -> 90f
+                }
+            )
+        }
+        val (startDeg, endDeg) = when (zone) {
+            RadialAnchorZone.LEFT_EDGE -> if (count <= 3) -64f to 64f else -72f to 72f
+            RadialAnchorZone.RIGHT_EDGE -> if (count <= 3) -116f to -244f else -108f to -252f
+            RadialAnchorZone.CENTER_ABOVE -> if (count <= 3) -152f to -28f else -160f to -20f
+            RadialAnchorZone.CENTER_BELOW -> if (count <= 3) 152f to 28f else 160f to 20f
+        }
+        val step = (endDeg - startDeg) / (count - 1).toFloat()
+        return List(count) { idx -> startDeg + step * idx }
+    }
+
+    fun computeButtonOffsets(
+        zone: RadialAnchorZone,
+        count: Int,
+        radiusPx: Float
+    ): List<Pair<Float, Float>> {
+        return computeButtonAnglesDeg(zone, count).map { deg ->
+            val rad = deg * (PI / 180.0)
+            val dx = (cos(rad) * radiusPx).toFloat()
+            val dy = (sin(rad) * radiusPx).toFloat()
+            dx to dy
+        }
+    }
+}
+
+/**
+ * Ultra-lightweight native Canvas background floating quick-control widget.
  * Features:
- *  • Custom size (44..76 dp), optional breathing pulse & magnetic edge snap
- *  • Auto-dimming to 65% opacity after 2.5s untouched so underlying apps stay readable
- *  • Attached live recording timer badge (`● 00:42 • VID`) while active
- *  • Tap-to-expand studio capsule (`Stop`, `Flip`, `Audio`/`Video`, `Open`, `Hide`)
+ *  • Compact BGAV app icon bubble (default 32 dp, range 28..72 dp) with dual concentric sonar-ripple pulse
+ *  • Optional toggleable live timer chip (`● 02:50 AUD`) that auto-flips left/right cleanly
+ *  • Orientation-aware Semicircle Radial Menu (`Stop`, `Video`/`Audio`, `Flip`, `Open`, `Hide`)
+ *    opening right on left edge, left on right edge, and above/below in floating center
+ *  • Android 14-17 BAL-safe launch for Video/Open and instant in-process Stop
  */
 class FloatingOverlayController(
     private val context: Context,
     private val settingsFlow: Flow<RecorderSettings>
 ) {
+    private data class RadialActionSpec(
+        val glyph: String,
+        val label: String,
+        val accentColor: Int,
+        val onClick: () -> Unit
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -64,29 +146,33 @@ class FloatingOverlayController(
     private var dismissedForCurrentBackgroundVisit: Boolean = false
     private var menuExpanded: Boolean = false
 
+    private var lastBuiltRecordingState: Boolean? = null
+    private var lastBuiltCaptureMode: CaptureMode? = null
+    private var timerPlacedOnLeft: Boolean = false
+
     private var rootContainer: LinearLayout? = null
     private var bubbleView: FloatingBubbleCanvasView? = null
     private var liveTimerChip: TextView? = null
-    private var actionMenuContainer: LinearLayout? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+
+    private var radialMenuOverlay: FrameLayout? = null
+    private var radialMenuParams: WindowManager.LayoutParams? = null
 
     private val autoCollapseRunnable = Runnable {
         if (menuExpanded) {
-            menuExpanded = false
-            updateActionMenuVisibility()
-            scheduleIdleDim()
+            collapseMenu()
         }
     }
 
     private val idleDimRunnable = Runnable {
         if (!menuExpanded) {
-            rootContainer?.animate()?.alpha(0.65f)?.setDuration(260L)?.start()
+            rootContainer?.animate()?.alpha(0.68f)?.setDuration(260L)?.start()
         }
     }
 
     private val timerTickRunnable = object : Runnable {
         override fun run() {
-            if (rootContainer == null || !latestLiveState.isRecording) {
+            if (rootContainer == null || !latestLiveState.isRecording || !latestSettings.showFloatingTimer) {
                 liveTimerChip?.visibility = View.GONE
                 return
             }
@@ -99,6 +185,7 @@ class FloatingOverlayController(
                 text = "● ${formatCompactClock(sec)} $modeTag"
                 visibility = if (menuExpanded) View.GONE else View.VISIBLE
             }
+            clampRootWithinScreen()
             mainHandler.postDelayed(this, 1_000L)
         }
     }
@@ -106,24 +193,42 @@ class FloatingOverlayController(
     init {
         scope.launch {
             settingsFlow.collect { s ->
+                val prevShowTimer = latestSettings.showFloatingTimer
                 latestSettings = s
                 syncVisibilityAndAppearance()
+                if (prevShowTimer != s.showFloatingTimer) {
+                    if (s.showFloatingTimer && latestLiveState.isRecording && rootContainer != null) {
+                        startOverlayTimerLoop()
+                    } else if (!s.showFloatingTimer) {
+                        stopOverlayTimerLoop()
+                    }
+                }
             }
         }
         scope.launch {
             EvidenceRecordingService.liveState.collect { st ->
                 val wasRecording = latestLiveState.isRecording
+                val prevMode = latestLiveState.captureMode
                 latestLiveState = st
+
                 bubbleView?.setRecordingState(
                     recording = st.isRecording,
                     isVideo = st.captureMode.usesCamera,
                     animated = latestSettings.floatingButtonAnimated
                 )
-                if (menuExpanded) {
-                    rebuildActionMenuButtons()
+
+                // CRITICAL FIX: only rebuild radial buttons when recording state or mode ACTUALLY changes,
+                // never on 70ms audio RMS / byte updates (which previously destroyed buttons mid-tap!).
+                if (menuExpanded &&
+                    (st.isRecording != lastBuiltRecordingState || st.captureMode != lastBuiltCaptureMode)
+                ) {
+                    showRadialMenuOverlay()
                 }
-                if (st.isRecording && !wasRecording) {
-                    startOverlayTimerLoop()
+
+                if (st.isRecording && (!wasRecording || prevMode != st.captureMode)) {
+                    if (latestSettings.showFloatingTimer) {
+                        startOverlayTimerLoop()
+                    }
                 } else if (!st.isRecording) {
                     stopOverlayTimerLoop()
                 }
@@ -135,8 +240,8 @@ class FloatingOverlayController(
         mainHandler.post {
             appInBackground = !inForeground
             if (inForeground) {
-                menuExpanded = false
                 dismissedForCurrentBackgroundVisit = false
+                collapseMenu()
             }
             syncVisibilityAndAppearance()
         }
@@ -156,33 +261,33 @@ class FloatingOverlayController(
         if (rootContainer == null) {
             attachOverlay()
         } else {
-            val sizePx = dpToPx(latestSettings.floatingButtonSizeDp)
+            val bubbleTotalPx = computeBubbleTotalPx(latestSettings.floatingButtonSizeDp)
             bubbleView?.let { bv ->
                 val lp = bv.layoutParams
-                if (lp.width != sizePx || lp.height != sizePx) {
-                    lp.width = sizePx
-                    lp.height = sizePx
+                if (lp.width != bubbleTotalPx || lp.height != bubbleTotalPx) {
+                    lp.width = bubbleTotalPx
+                    lp.height = bubbleTotalPx
                     bv.layoutParams = lp
                 }
+                bv.setIconDiameterPx(dpToPx(latestSettings.floatingButtonSizeDp))
                 bv.setRecordingState(
                     recording = latestLiveState.isRecording,
                     isVideo = latestLiveState.captureMode.usesCamera,
                     animated = latestSettings.floatingButtonAnimated
                 )
             }
-            rootContainer?.let { rc ->
-                layoutParams?.let { params ->
-                    try {
-                        windowManager.updateViewLayout(rc, params)
-                    } catch (_: Exception) {
-                    }
-                }
-            }
+            updateTimerChipVisibility()
+            clampRootWithinScreen()
         }
     }
 
+    private fun computeBubbleTotalPx(iconSizeDp: Int): Int =
+        dpToPx(iconSizeDp) + dpToPx(16)
+
     private fun attachOverlay() {
-        val sizePx = dpToPx(latestSettings.floatingButtonSizeDp)
+        val iconPx = dpToPx(latestSettings.floatingButtonSizeDp)
+        val totalPx = computeBubbleTotalPx(latestSettings.floatingButtonSizeDp)
+
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -190,7 +295,8 @@ class FloatingOverlayController(
         }
 
         val bubble = FloatingBubbleCanvasView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+            layoutParams = LinearLayout.LayoutParams(totalPx, totalPx)
+            setIconDiameterPx(iconPx)
             setRecordingState(
                 recording = latestLiveState.isRecording,
                 isVideo = latestLiveState.captureMode.usesCamera,
@@ -202,18 +308,19 @@ class FloatingOverlayController(
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(9), dpToPx(5), dpToPx(9), dpToPx(5))
+            setPadding(dpToPx(9), dpToPx(4), dpToPx(9), dpToPx(4))
             visibility = View.GONE
             background = GradientDrawable().apply {
                 cornerRadius = dpToPx(14).toFloat()
-                setColor(Color.parseColor("#E67F1D1D"))
-                setStroke(dpToPx(1), Color.parseColor("#FFEF4444"))
+                setColor(Color.parseColor("#E61E293B"))
+                setStroke(dpToPx(1), Color.parseColor("#88EF4444"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = dpToPx(6)
+                marginStart = dpToPx(4)
+                marginEnd = dpToPx(4)
             }
             setOnClickListener {
                 wakeOpacity()
@@ -221,27 +328,9 @@ class FloatingOverlayController(
             }
         }
 
-        val menu = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            setPadding(dpToPx(6), dpToPx(5), dpToPx(6), dpToPx(5))
-            background = GradientDrawable().apply {
-                cornerRadius = dpToPx(24).toFloat()
-                setColor(Color.parseColor("#F00B1120"))
-                setStroke(dpToPx(1), Color.parseColor("#4494A3B8"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = dpToPx(8)
-            }
-        }
-
+        timerPlacedOnLeft = false
         container.addView(bubble)
         container.addView(timerBadge)
-        container.addView(menu)
 
         val metrics = context.resources.displayMetrics
         val params = WindowManager.LayoutParams(
@@ -252,7 +341,7 @@ class FloatingOverlayController(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dpToPx(12)
+            x = dpToPx(6)
             y = (metrics.heightPixels * 0.38f).toInt()
         }
 
@@ -261,14 +350,11 @@ class FloatingOverlayController(
         rootContainer = container
         bubbleView = bubble
         liveTimerChip = timerBadge
-        actionMenuContainer = menu
         layoutParams = params
-
-        rebuildActionMenuButtons()
 
         try {
             windowManager.addView(container, params)
-            if (latestLiveState.isRecording) {
+            if (latestLiveState.isRecording && latestSettings.showFloatingTimer) {
                 startOverlayTimerLoop()
             }
             scheduleIdleDim()
@@ -276,11 +362,11 @@ class FloatingOverlayController(
             rootContainer = null
             bubbleView = null
             liveTimerChip = null
-            actionMenuContainer = null
             layoutParams = null
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun attachDragAndTapListener(bubble: View, params: WindowManager.LayoutParams) {
         var initialX = 0
         var initialY = 0
@@ -303,17 +389,22 @@ class FloatingOverlayController(
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > slop || abs(dy) > slop) moved = true
+                    if (abs(dx) > slop || abs(dy) > slop) {
+                        if (!moved && menuExpanded) {
+                            collapseMenu()
+                        }
+                        moved = true
+                    }
                     if (moved) {
                         val metrics = context.resources.displayMetrics
-                        params.x = (initialX + dx).coerceIn(0, metrics.widthPixels - v.width)
-                        params.y = (initialY + dy).coerceIn(dpToPx(36), metrics.heightPixels - v.height - dpToPx(48))
-                        rootContainer?.let { rc ->
-                            try {
-                                windowManager.updateViewLayout(rc, params)
-                            } catch (_: Exception) {
-                            }
-                        }
+                        val rootW = (rootContainer?.width ?: v.width).coerceAtLeast(v.width)
+                        val rootH = (rootContainer?.height ?: v.height).coerceAtLeast(v.height)
+                        params.x = (initialX + dx).coerceIn(0, (metrics.widthPixels - rootW).coerceAtLeast(0))
+                        params.y = (initialY + dy).coerceIn(
+                            dpToPx(36),
+                            (metrics.heightPixels - rootH - dpToPx(48)).coerceAtLeast(dpToPx(36))
+                        )
+                        updateRootLayoutSafe()
                     }
                     true
                 }
@@ -323,7 +414,10 @@ class FloatingOverlayController(
                         toggleMenu()
                     } else {
                         if (latestSettings.floatingButtonAnimated) {
-                            snapToNearestEdge(params, v.width)
+                            snapToNearestEdge(params)
+                        } else {
+                            syncTimerSideOrder()
+                            clampRootWithinScreen()
                         }
                         scheduleIdleDim()
                     }
@@ -335,16 +429,336 @@ class FloatingOverlayController(
     }
 
     private fun toggleMenu() {
-        menuExpanded = !menuExpanded
-        rebuildActionMenuButtons()
-        updateActionMenuVisibility()
-        mainHandler.removeCallbacks(autoCollapseRunnable)
         if (menuExpanded) {
-            wakeOpacity()
-            mainHandler.postDelayed(autoCollapseRunnable, 4_500L)
+            collapseMenu()
         } else {
-            scheduleIdleDim()
+            menuExpanded = true
+            wakeOpacity()
+            updateTimerChipVisibility()
+            showRadialMenuOverlay()
+            mainHandler.removeCallbacks(autoCollapseRunnable)
+            mainHandler.postDelayed(autoCollapseRunnable, 5_500L)
         }
+    }
+
+    private fun showRadialMenuOverlay() {
+        detachRadialMenuOverlay()
+        val bubble = bubbleView ?: return
+        val metrics = context.resources.displayMetrics
+        val screenW = metrics.widthPixels
+        val screenH = metrics.heightPixels
+
+        val bubbleLoc = IntArray(2)
+        bubble.getLocationOnScreen(bubbleLoc)
+        val bubbleW = bubble.width.takeIf { it > 0 } ?: computeBubbleTotalPx(latestSettings.floatingButtonSizeDp)
+        val bubbleH = bubble.height.takeIf { it > 0 } ?: bubbleW
+        val bubbleCenterX = if (bubbleLoc[0] == 0 && bubbleLoc[1] == 0) {
+            (layoutParams?.x ?: 0) + bubbleW / 2f
+        } else {
+            bubbleLoc[0] + bubbleW / 2f
+        }
+        val bubbleCenterY = if (bubbleLoc[0] == 0 && bubbleLoc[1] == 0) {
+            (layoutParams?.y ?: 0) + bubbleH / 2f
+        } else {
+            bubbleLoc[1] + bubbleH / 2f
+        }
+
+        val actions = buildRadialActions()
+        lastBuiltRecordingState = latestLiveState.isRecording
+        lastBuiltCaptureMode = latestLiveState.captureMode
+
+        val zone = FloatingRadialLayoutMath.resolveZone(
+            centerX = bubbleCenterX,
+            centerY = bubbleCenterY,
+            screenWidth = screenW,
+            topClearancePx = dpToPx(150).toFloat()
+        )
+        val iconRadiusPx = dpToPx(latestSettings.floatingButtonSizeDp) / 2f
+        val btnSizePx = dpToPx(52)
+        val orbitRadiusPx = iconRadiusPx + dpToPx(58).toFloat()
+        val offsets = FloatingRadialLayoutMath.computeButtonOffsets(zone, actions.size, orbitRadiusPx)
+
+        val overlaySize = ((orbitRadiusPx + btnSizePx / 2f + dpToPx(16)) * 2f).toInt()
+            .coerceAtMost(minOf(screenW, screenH))
+        val overlayX = (bubbleCenterX - overlaySize / 2f).toInt()
+            .coerceIn(0, (screenW - overlaySize).coerceAtLeast(0))
+        val overlayY = (bubbleCenterY - overlaySize / 2f).toInt()
+            .coerceIn(dpToPx(24), (screenH - overlaySize - dpToPx(24)).coerceAtLeast(dpToPx(24)))
+
+        val localCx = bubbleCenterX - overlayX
+        val localCy = bubbleCenterY - overlayY
+
+        val radialArcOverlay = SemicircleBackdropFrameLayout(
+            context = context,
+            anchorX = localCx,
+            anchorY = localCy,
+            orbitRadius = orbitRadiusPx,
+            zone = zone
+        ).apply {
+            setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
+                    ev.actionMasked == MotionEvent.ACTION_DOWN
+                ) {
+                    collapseMenu()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        val pad = dpToPx(6)
+        actions.forEachIndexed { idx, spec ->
+            val (dx, dy) = offsets[idx]
+            val btn = createRadialCircleButton(spec, btnSizePx)
+            val targetLeft = (localCx + dx - btnSizePx / 2f).toInt()
+                .coerceIn(pad, (overlaySize - btnSizePx - pad).coerceAtLeast(pad))
+            val targetTop = (localCy + dy - btnSizePx / 2f).toInt()
+                .coerceIn(pad, (overlaySize - btnSizePx - pad).coerceAtLeast(pad))
+
+            val flp = FrameLayout.LayoutParams(btnSizePx, btnSizePx).apply {
+                gravity = Gravity.TOP or Gravity.START
+                leftMargin = targetLeft
+                topMargin = targetTop
+            }
+
+            // Smooth spring-out animation from bubble center along the semicircle arc
+            btn.alpha = 0f
+            btn.scaleX = 0.35f
+            btn.scaleY = 0.35f
+            btn.translationX = (localCx - (targetLeft + btnSizePx / 2f)) * 0.65f
+            btn.translationY = (localCy - (targetTop + btnSizePx / 2f)) * 0.65f
+
+            radialArcOverlay.addView(btn, flp)
+
+            btn.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .translationY(0f)
+                .setStartDelay((idx * 22L))
+                .setDuration(190L)
+                .setInterpolator(OvershootInterpolator(1.08f))
+                .start()
+        }
+
+        val overlayParams = WindowManager.LayoutParams(
+            overlaySize,
+            overlaySize,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = overlayX
+            y = overlayY
+        }
+
+        try {
+            windowManager.addView(radialArcOverlay, overlayParams)
+            radialMenuOverlay = radialArcOverlay
+            radialMenuParams = overlayParams
+        } catch (_: Exception) {
+            radialMenuOverlay = null
+            radialMenuParams = null
+        }
+    }
+
+    private fun buildRadialActions(): List<RadialActionSpec> {
+        return if (latestLiveState.isRecording) {
+            buildList {
+                add(
+                    RadialActionSpec(
+                        glyph = "■",
+                        label = "Stop",
+                        accentColor = Color.parseColor("#EF4444")
+                    ) {
+                        EvidenceRecordingService.stopRecording(context)
+                        collapseMenu()
+                    }
+                )
+                if (latestLiveState.captureMode.usesCamera) {
+                    add(
+                        RadialActionSpec(
+                            glyph = "⇄",
+                            label = "Flip",
+                            accentColor = Color.parseColor("#6366F1")
+                        ) {
+                            EvidenceRecordingService.toggleCameraLens(context)
+                            collapseMenu()
+                        }
+                    )
+                    add(
+                        RadialActionSpec(
+                            glyph = "🎙",
+                            label = "Audio",
+                            accentColor = Color.parseColor("#14B8A6")
+                        ) {
+                            EvidenceRecordingService.switchCaptureMode(context, CaptureMode.AUDIO)
+                            collapseMenu()
+                        }
+                    )
+                } else {
+                    add(
+                        RadialActionSpec(
+                            glyph = "▶",
+                            label = "Video",
+                            accentColor = Color.parseColor("#3B82F6")
+                        ) {
+                            // Fire BAL-safe activity launch BEFORE removing overlay window!
+                            openMainApp(startVideo = true)
+                            collapseMenu()
+                        }
+                    )
+                }
+                add(
+                    RadialActionSpec(
+                        glyph = "↗",
+                        label = "Open",
+                        accentColor = Color.parseColor("#94A3B8")
+                    ) {
+                        openMainApp(startVideo = false)
+                        collapseMenu()
+                    }
+                )
+            }
+        } else {
+            listOf(
+                RadialActionSpec(
+                    glyph = "●",
+                    label = "Audio",
+                    accentColor = Color.parseColor("#14B8A6")
+                ) {
+                    EvidenceRecordingService.startRecording(
+                        context,
+                        CaptureMode.AUDIO,
+                        latestSettings.cameraLens
+                    )
+                    collapseMenu()
+                },
+                RadialActionSpec(
+                    glyph = "▶",
+                    label = "Video",
+                    accentColor = Color.parseColor("#3B82F6")
+                ) {
+                    openMainApp(startVideo = true)
+                    collapseMenu()
+                },
+                RadialActionSpec(
+                    glyph = "↗",
+                    label = "Open",
+                    accentColor = Color.parseColor("#94A3B8")
+                ) {
+                    openMainApp(startVideo = false)
+                    collapseMenu()
+                },
+                RadialActionSpec(
+                    glyph = "✕",
+                    label = "Hide",
+                    accentColor = Color.parseColor("#64748B")
+                ) {
+                    dismissedForCurrentBackgroundVisit = true
+                    removeOverlay()
+                }
+            )
+        }
+    }
+
+    private fun createRadialCircleButton(spec: RadialActionSpec, sizePx: Int): LinearLayout {
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            elevation = dpToPx(6).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#F20F172A"))
+                setStroke(dpToPx(2), spec.accentColor)
+            }
+
+            val iconView = TextView(context).apply {
+                text = spec.glyph
+                setTextColor(spec.accentColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }
+
+            val labelView = TextView(context).apply {
+                text = spec.label
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }
+
+            addView(iconView)
+            addView(labelView)
+
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                spec.onClick()
+            }
+        }
+    }
+
+    private fun openMainApp(startVideo: Boolean) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            if (startVideo) {
+                putExtra(MainActivity.EXTRA_START_VIDEO_FROM_EXTERNAL, true)
+            }
+        }
+        val reqCode = if (startVideo) 9102 else 9101
+        val launchedViaPendingIntent = runCatching {
+            val pi = PendingIntent.getActivity(
+                context,
+                reqCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                pi.send(context, 0, null, null, null, null, options.toBundle())
+            } else {
+                pi.send()
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!launchedViaPendingIntent) {
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
+    private fun collapseMenu() {
+        menuExpanded = false
+        mainHandler.removeCallbacks(autoCollapseRunnable)
+        detachRadialMenuOverlay()
+        updateTimerChipVisibility()
+        scheduleIdleDim()
+    }
+
+    private fun detachRadialMenuOverlay() {
+        radialMenuOverlay?.let { overlay ->
+            try {
+                windowManager.removeView(overlay)
+            } catch (_: Exception) {
+            }
+        }
+        radialMenuOverlay = null
+        radialMenuParams = null
     }
 
     private fun wakeOpacity() {
@@ -362,7 +776,7 @@ class FloatingOverlayController(
 
     private fun startOverlayTimerLoop() {
         mainHandler.removeCallbacks(timerTickRunnable)
-        if (rootContainer != null && latestLiveState.isRecording) {
+        if (rootContainer != null && latestLiveState.isRecording && latestSettings.showFloatingTimer) {
             mainHandler.post(timerTickRunnable)
         }
     }
@@ -372,134 +786,88 @@ class FloatingOverlayController(
         liveTimerChip?.visibility = View.GONE
     }
 
-    private fun snapToNearestEdge(params: WindowManager.LayoutParams, bubbleWidth: Int) {
+    private fun updateTimerChipVisibility() {
+        val show = latestLiveState.isRecording && latestSettings.showFloatingTimer && !menuExpanded
+        liveTimerChip?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            syncTimerSideOrder()
+            clampRootWithinScreen()
+        }
+    }
+
+    private fun syncTimerSideOrder() {
+        val rc = rootContainer ?: return
+        val bubble = bubbleView ?: return
+        val chip = liveTimerChip ?: return
+        val params = layoutParams ?: return
         val screenW = context.resources.displayMetrics.widthPixels
-        val margin = dpToPx(10)
-        val targetX = if (params.x + bubbleWidth / 2 < screenW / 2) margin else (screenW - bubbleWidth - margin)
+        val wantLeft = (params.x + rc.width / 2) > screenW / 2
+        if (wantLeft != timerPlacedOnLeft) {
+            timerPlacedOnLeft = wantLeft
+            rc.removeAllViews()
+            if (wantLeft) {
+                rc.addView(chip)
+                rc.addView(bubble)
+            } else {
+                rc.addView(bubble)
+                rc.addView(chip)
+            }
+        }
+    }
+
+    private fun clampRootWithinScreen() {
+        val rc = rootContainer ?: return
+        val params = layoutParams ?: return
+        rc.post {
+            val metrics = context.resources.displayMetrics
+            val w = rc.width
+            if (w > 0) {
+                val maxX = (metrics.widthPixels - w).coerceAtLeast(0)
+                if (params.x > maxX) {
+                    params.x = maxX
+                    updateRootLayoutSafe()
+                }
+            }
+        }
+    }
+
+    private fun updateRootLayoutSafe() {
+        val rc = rootContainer ?: return
+        val params = layoutParams ?: return
+        try {
+            windowManager.updateViewLayout(rc, params)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun snapToNearestEdge(params: WindowManager.LayoutParams) {
+        val rc = rootContainer ?: return
+        val screenW = context.resources.displayMetrics.widthPixels
+        val margin = dpToPx(6)
+        val rootW = rc.width.coerceAtLeast(computeBubbleTotalPx(latestSettings.floatingButtonSizeDp))
+        val snapRight = (params.x + rootW / 2) >= screenW / 2
+        val targetX = if (snapRight) (screenW - rootW - margin).coerceAtLeast(0) else margin
         val startX = params.x
         ValueAnimator.ofInt(startX, targetX).apply {
             duration = 220L
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 params.x = anim.animatedValue as Int
-                rootContainer?.let { rc ->
-                    try {
-                        windowManager.updateViewLayout(rc, params)
-                    } catch (_: Exception) {
-                    }
-                }
+                updateRootLayoutSafe()
             }
             start()
         }
-    }
-
-    private fun rebuildActionMenuButtons() {
-        val menu = actionMenuContainer ?: return
-        menu.removeAllViews()
-
-        if (latestLiveState.isRecording) {
-            menu.addView(createPillChip("Stop", Color.parseColor("#DC2626")) {
-                EvidenceRecordingService.stopRecording(context)
-                collapseMenu()
-            })
-            if (latestLiveState.captureMode.usesCamera) {
-                menu.addView(createPillChip("Flip", Color.parseColor("#1D4ED8")) {
-                    EvidenceRecordingService.toggleCameraLens(context)
-                    collapseMenu()
-                })
-                menu.addView(createPillChip("Audio", Color.parseColor("#0F766E")) {
-                    EvidenceRecordingService.switchCaptureMode(context, CaptureMode.AUDIO)
-                    collapseMenu()
-                })
-            } else {
-                menu.addView(createPillChip("Video", Color.parseColor("#2563EB")) {
-                    openMainApp(startVideo = true)
-                    collapseMenu()
-                })
-            }
-            menu.addView(createPillChip("Open", Color.parseColor("#334155")) {
-                openMainApp(startVideo = false)
-                collapseMenu()
-            })
-        } else {
-            menu.addView(createPillChip("Audio", Color.parseColor("#0F766E")) {
-                EvidenceRecordingService.startRecording(
-                    context,
-                    CaptureMode.AUDIO,
-                    latestSettings.cameraLens
-                )
-                collapseMenu()
-            })
-            menu.addView(createPillChip("Video", Color.parseColor("#2563EB")) {
-                openMainApp(startVideo = true)
-                collapseMenu()
-            })
-            menu.addView(createPillChip("Open", Color.parseColor("#334155")) {
-                openMainApp(startVideo = false)
-                collapseMenu()
-            })
-            menu.addView(createPillChip("✕", Color.parseColor("#1E293B")) {
-                dismissedForCurrentBackgroundVisit = true
-                removeOverlay()
-            })
-        }
-    }
-
-    private fun createPillChip(label: String, bgColor: Int, onClick: () -> Unit): TextView {
-        return TextView(context).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dpToPx(11), dpToPx(6), dpToPx(11), dpToPx(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dpToPx(16).toFloat()
-                setColor(bgColor)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = dpToPx(3)
-                marginEnd = dpToPx(3)
-            }
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onClick()
-            }
-        }
-    }
-
-    private fun openMainApp(startVideo: Boolean) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            if (startVideo) {
-                putExtra(MainActivity.EXTRA_START_VIDEO_FROM_EXTERNAL, true)
-            }
-        }
-        context.startActivity(intent)
-    }
-
-    private fun collapseMenu() {
-        menuExpanded = false
-        mainHandler.removeCallbacks(autoCollapseRunnable)
-        updateActionMenuVisibility()
-        scheduleIdleDim()
-    }
-
-    private fun updateActionMenuVisibility() {
-        actionMenuContainer?.visibility = if (menuExpanded) View.VISIBLE else View.GONE
-        if (latestLiveState.isRecording) {
-            liveTimerChip?.visibility = if (menuExpanded) View.GONE else View.VISIBLE
-        } else {
-            liveTimerChip?.visibility = View.GONE
-        }
+        mainHandler.postDelayed({
+            syncTimerSideOrder()
+            clampRootWithinScreen()
+        }, 235L)
     }
 
     private fun removeOverlay() {
         mainHandler.removeCallbacks(autoCollapseRunnable)
         mainHandler.removeCallbacks(idleDimRunnable)
         stopOverlayTimerLoop()
+        detachRadialMenuOverlay()
         bubbleView?.stopAnimator()
         rootContainer?.let { rc ->
             try {
@@ -510,9 +878,10 @@ class FloatingOverlayController(
         rootContainer = null
         bubbleView = null
         liveTimerChip = null
-        actionMenuContainer = null
         layoutParams = null
         menuExpanded = false
+        lastBuiltRecordingState = null
+        lastBuiltCaptureMode = null
     }
 
     private fun dpToPx(dp: Int): Int =
@@ -524,18 +893,73 @@ class FloatingOverlayController(
         return String.format(Locale.US, "%02d:%02d", m, s)
     }
 
+    /**
+     * Subtle frosted-glass semicircle guide arc rendered behind the radial action buttons.
+     */
+    private class SemicircleBackdropFrameLayout(
+        context: Context,
+        private val anchorX: Float,
+        private val anchorY: Float,
+        private val orbitRadius: Float,
+        private val zone: FloatingRadialLayoutMath.RadialAnchorZone
+    ) : FrameLayout(context) {
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                2.5f,
+                context.resources.displayMetrics
+            )
+            strokeCap = Paint.Cap.ROUND
+            color = Color.parseColor("#6694A3B8")
+        }
+        private val arcRect = RectF()
+
+        init {
+            setWillNotDraw(false)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            arcRect.set(
+                anchorX - orbitRadius,
+                anchorY - orbitRadius,
+                anchorX + orbitRadius,
+                anchorY + orbitRadius
+            )
+            val (startDeg, sweepDeg) = when (zone) {
+                FloatingRadialLayoutMath.RadialAnchorZone.LEFT_EDGE -> -76f to 152f
+                FloatingRadialLayoutMath.RadialAnchorZone.RIGHT_EDGE -> 104f to 152f
+                FloatingRadialLayoutMath.RadialAnchorZone.CENTER_ABOVE -> -166f to 152f
+                FloatingRadialLayoutMath.RadialAnchorZone.CENTER_BELOW -> 14f to 152f
+            }
+            canvas.drawArc(arcRect, startDeg, sweepDeg, false, arcPaint)
+        }
+    }
+
+    /**
+     * Compact BGAV App Icon bubble with dual staggered concentric sonar-ripple rings when recording.
+     * Icon stays full crisp size (never shrunk during pulse); ripple waves expand cleanly into the 8dp halo zone.
+     */
     private class FloatingBubbleCanvasView(context: Context) : View(context) {
         private var isRecording: Boolean = false
         private var isVideoMode: Boolean = false
         private var animatedEnabled: Boolean = true
         private var pulseProgress: Float = 0f
         private var pulseAnimator: ValueAnimator? = null
+        private var targetIconDiameterPx: Int = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            32f,
+            context.resources.displayMetrics
+        ).toInt()
 
         private val appIconDrawable: Drawable? =
             ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.mutate()
         private val clipPath = Path()
 
-        private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val sonarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = Color.parseColor("#DDE2E8F0")
@@ -549,6 +973,11 @@ class FloatingOverlayController(
             color = Color.parseColor("#EF4444")
         }
         private val rectBuf = RectF()
+
+        fun setIconDiameterPx(diameterPx: Int) {
+            targetIconDiameterPx = diameterPx
+            invalidate()
+        }
 
         fun setRecordingState(recording: Boolean, isVideo: Boolean, animated: Boolean) {
             isRecording = recording
@@ -566,9 +995,10 @@ class FloatingOverlayController(
         private fun startAnimator() {
             if (pulseAnimator?.isRunning == true) return
             pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 1_050L
+                duration = 1_400L
                 repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
                 addUpdateListener {
                     pulseProgress = it.animatedValue as Float
                     invalidate()
@@ -587,21 +1017,30 @@ class FloatingOverlayController(
             if (minSide <= 0f) return
             val cx = width / 2f
             val cy = height / 2f
-            val outerPad = (minSide * 0.045f).coerceAtLeast(1.5f)
-            val radius = (minSide / 2f) - outerPad
+            val maxR = (minSide / 2f) - 2f
+            val iconR = (targetIconDiameterPx / 2f).coerceIn(minSide * 0.28f, maxR - 2f)
 
             if (isRecording && animatedEnabled) {
-                haloPaint.color = Color.argb((45 + (pulseProgress * 85).toInt()), 239, 68, 68)
-                canvas.drawCircle(cx, cy, radius, haloPaint)
+                val maxExpand = (maxR - iconR).coerceAtLeast(3f)
+                val baseStroke = (iconR * 0.14f).coerceIn(2.2f, 4.5f)
+                // Draw two staggered concentric expanding sonar-ripple stroke rings
+                for (offset in floatArrayOf(0f, 0.5f)) {
+                    val p = (pulseProgress + offset) % 1f
+                    val fade = (1f - p) * (1f - p)
+                    val alpha = (fade * 210f).toInt().coerceIn(0, 255)
+                    val r = iconR + (p * maxExpand)
+                    sonarPaint.color = Color.argb(alpha, 239, 68, 68)
+                    sonarPaint.strokeWidth = (baseStroke * (1f - 0.5f * p)).coerceAtLeast(1.2f)
+                    canvas.drawCircle(cx, cy, r, sonarPaint)
+                }
             }
 
-            val iconR = radius * if (isRecording && animatedEnabled) 0.86f else 0.94f
             val left = (cx - iconR).toInt()
             val top = (cy - iconR).toInt()
             val right = (cx + iconR).toInt()
             val bottom = (cy + iconR).toInt()
 
-            // Clip & draw the real BGAV Studio App Icon cleanly at any size (28dp..72dp)
+            // Clip & draw the real BGAV Studio App Icon cleanly at full target diameter
             canvas.save()
             clipPath.reset()
             clipPath.addCircle(cx, cy, iconR, Path.Direction.CW)
@@ -610,21 +1049,19 @@ class FloatingOverlayController(
             appIconDrawable?.draw(canvas)
 
             if (isRecording) {
-                // Subtle translucent stop glyph over center core so active recording state is unmistakable
-                canvas.drawCircle(cx, cy, iconR * 0.48f, stopOverlayBgPaint)
-                val half = iconR * 0.28f
+                canvas.drawCircle(cx, cy, iconR * 0.46f, stopOverlayBgPaint)
+                val half = iconR * 0.27f
                 rectBuf.set(cx - half, cy - half, cx + half, cy + half)
                 corePaint.color = Color.parseColor("#FF4D4F")
                 canvas.drawRoundRect(rectBuf, half * 0.34f, half * 0.34f, corePaint)
             }
             canvas.restore()
 
-            // Crisp scaled glass rim around the app icon
-            ringPaint.strokeWidth = (minSide * 0.055f).coerceIn(1.8f, 4.5f)
+            ringPaint.strokeWidth = (iconR * 0.11f).coerceIn(1.8f, 3.8f)
             ringPaint.color = if (isRecording) {
                 Color.parseColor("#FF4D4F")
             } else {
-                Color.parseColor("#88E2E8F0")
+                Color.parseColor("#B3E2E8F0")
             }
             canvas.drawCircle(cx, cy, iconR, ringPaint)
         }

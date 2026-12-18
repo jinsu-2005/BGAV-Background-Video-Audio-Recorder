@@ -11,12 +11,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -555,6 +557,14 @@ fun SettingsScreen(
                         checked = settings.floatingButtonAnimated,
                         onCheckedChange = { viewModel.setFloatingButtonAnimated(it) }
                     )
+
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
+
+                    CleanSwitchRow(
+                        title = "Show Timer on Widget",
+                        checked = settings.showFloatingTimer,
+                        onCheckedChange = { viewModel.setShowFloatingTimer(it) }
+                    )
                 }
             }
         }
@@ -636,26 +646,39 @@ private fun FloatingWidgetIconPreviewSample(sizeDp: Int, animated: Boolean) {
             ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.toBitmap(144, 144)?.asImageBitmap()
         }.getOrNull()
     }
-    val infinite = rememberInfiniteTransition(label = "previewPulse")
-    val alpha by infinite.animateFloat(
-        initialValue = 0.16f,
-        targetValue = 0.42f,
+    val infinite = rememberInfiniteTransition(label = "previewSonar")
+    val pulseProgress by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "previewAlpha"
+        label = "previewSonarProgress"
     )
     Box(
-        modifier = Modifier.size(76.dp),
+        modifier = Modifier.size(84.dp),
         contentAlignment = Alignment.Center
     ) {
+        if (animated) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val iconR = (sizeDp.dp.toPx() / 2f).coerceAtMost(size.minDimension / 2f - 4f)
+                val maxExpand = 7.dp.toPx()
+                val baseStroke = 2.2.dp.toPx()
+                for (offset in floatArrayOf(0f, 0.5f)) {
+                    val p = (pulseProgress + offset) % 1f
+                    val fade = (1f - p) * (1f - p)
+                    drawCircle(
+                        color = semantics.recordRed.copy(alpha = (fade * 0.85f).coerceIn(0f, 1f)),
+                        radius = iconR + (p * maxExpand),
+                        style = Stroke(width = (baseStroke * (1f - 0.5f * p)).coerceAtLeast(1.dp.toPx()))
+                    )
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .size(sizeDp.dp)
-                .clip(CircleShape)
-                .background(if (animated) semantics.recordRed.copy(alpha = alpha) else Color.Transparent)
-                .padding(3.dp)
                 .clip(CircleShape)
                 .border(1.5.dp, semantics.glassBorderTop, CircleShape),
             contentAlignment = Alignment.Center

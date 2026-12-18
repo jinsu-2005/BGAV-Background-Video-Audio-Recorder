@@ -1,0 +1,5 @@
+• Fixed 00:00 clip durations via instant in-place MP4 header patching
+• True 1920x1080 Full HD capture with zero-lag pinch & animated 1x/2x/4x camera zoom
+• Orientation-aware semicircle radial floating widget (32 dp default, sonar pulse, hideable timer)
+• Safer Files tab: long-press multi-select, Share + overflow menu (Rename, Details, Delete)
+• Improved Light/Dark Material You contrast, exact device spec export & 3 store flavors

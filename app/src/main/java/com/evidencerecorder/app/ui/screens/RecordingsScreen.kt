@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SelectAll
@@ -55,8 +59,11 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -137,7 +144,14 @@ fun RecordingsScreen(viewModel: MainViewModel) {
     var selectedPaths by remember { mutableStateOf(emptySet<String>()) }
     var renameTarget by remember { mutableStateOf<RecordedFileItem?>(null) }
     var renameInput by remember { mutableStateOf("") }
+    var detailsTarget by remember { mutableStateOf<RecordedFileItem?>(null) }
+    var detailsMeta by remember { mutableStateOf<MediaClipMetadata?>(null) }
     var deleteTargets by remember { mutableStateOf<List<RecordedFileItem>>(emptyList()) }
+
+    LaunchedEffect(detailsTarget?.path) {
+        val target = detailsTarget
+        detailsMeta = if (target != null) viewModel.recordingsRepo.getClipMetadata(target) else null
+    }
 
     val inSelectionMode = selectedPaths.isNotEmpty()
     BackHandler(enabled = inSelectionMode) {
@@ -299,39 +313,19 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                     }
                 }
             } else {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Recordings",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = colors.onBackground
-                            )
-                            Text(
-                                text = storageSnapshot.folderDisplayPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (filtered.isNotEmpty()) {
-                            IconButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPaths = filtered.map { it.path }.toSet()
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SelectAll,
-                                    contentDescription = "Select all recordings",
-                                    tint = colors.primary
-                                )
-                            }
-                        }
-                    }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Recordings",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.onBackground
+                    )
+                    Text(
+                        text = storageSnapshot.folderDisplayPath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -500,6 +494,7 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                                 renameTarget = item
                                 renameInput = item.name.substringBeforeLast('.')
                             },
+                            onDetails = { detailsTarget = item },
                             onDelete = { deleteTargets = listOf(item) }
                         )
                     }
@@ -572,6 +567,9 @@ fun RecordingsScreen(viewModel: MainViewModel) {
     // Modern Material 3 Rename Bottom Sheet
     renameTarget?.let { target ->
         val ext = target.name.substringAfterLast('.', if (target.isVideo) "mp4" else "m4a")
+        val originalBase = target.name.substringBeforeLast('.')
+        val sanitizedName = renameInput.replace(Regex("[/\\\\:*?\"<>|]"), "").trim()
+        val canSave = sanitizedName.isNotEmpty() && sanitizedName != originalBase
         val renameSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { renameTarget = null },
@@ -581,6 +579,8 @@ fun RecordingsScreen(viewModel: MainViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -605,7 +605,7 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                     Column {
                         Text("Rename Recording", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
                         Text(
-                            text = formatBytesCompact(target.sizeBytes),
+                            text = "${if (target.isVideo) "Video" else "Audio"} • ${formatBytesCompact(target.sizeBytes)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
@@ -614,9 +614,24 @@ fun RecordingsScreen(viewModel: MainViewModel) {
 
                 OutlinedTextField(
                     value = renameInput,
-                    onValueChange = { if (it.length <= 80) renameInput = it },
+                    onValueChange = { next ->
+                        if (next.length <= 80) {
+                            renameInput = next.replace(Regex("[/\\\\:*?\"<>|]"), "")
+                        }
+                    },
                     singleLine = true,
                     label = { Text("File name") },
+                    supportingText = {
+                        Text(
+                            text = if (sanitizedName.isEmpty()) {
+                                "Enter a file name"
+                            } else {
+                                "Saved as $sanitizedName.$ext"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     suffix = {
                         Text(
                             text = ".$ext",
@@ -638,7 +653,7 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 20.dp),
+                        .padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
@@ -647,10 +662,10 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("Cancel") }
                     Button(
-                        enabled = renameInput.isNotBlank(),
+                        enabled = canSave,
                         onClick = {
                             if (playingItem?.path == target.path) playingItem = null
-                            viewModel.renameRecording(target, renameInput)
+                            viewModel.renameRecording(target, sanitizedName)
                             renameTarget = null
                         },
                         modifier = Modifier.weight(1.2f),
@@ -659,6 +674,39 @@ fun RecordingsScreen(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+
+    // File Details Dialog
+    detailsTarget?.let { target ->
+        val dateText = formatDisplayDate(target.dateFolder, todayIso, isoFolderParser, systemDateFormat)
+        val timeText = systemTimeFormat.format(Date(target.lastModifiedMs))
+        val durationText = detailsMeta?.durationMs?.takeIf { it > 0L }?.let {
+            formatDurationClock((it + 500L) / 1000L)
+        }
+        val resolutionText = detailsMeta?.resolutionBadge
+
+        AlertDialog(
+            onDismissRequest = { detailsTarget = null },
+            title = { Text("File Details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DetailInfoLine("Name", target.name)
+                    DetailInfoLine("Type", if (target.isVideo) "Video (MP4)" else "Audio (M4A)")
+                    DetailInfoLine("Size", formatBytesCompact(target.sizeBytes))
+                    if (durationText != null) {
+                        DetailInfoLine("Duration", durationText)
+                    }
+                    if (resolutionText != null) {
+                        DetailInfoLine("Resolution", resolutionText)
+                    }
+                    DetailInfoLine("Recorded", "$dateText • $timeText")
+                    DetailInfoLine("Location", target.file.parent ?: storageSnapshot.folderDisplayPath)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailsTarget = null }) { Text("Done") }
+            }
+        )
     }
 
     // Single or Batch Delete Confirmation Dialog
@@ -709,12 +757,14 @@ private fun RecordingFileCard(
     onCardLongPress: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
+    onDetails: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
     var clipMeta by remember(item.path, item.lastModifiedMs) { mutableStateOf<MediaClipMetadata?>(null) }
     var videoThumb by remember(item.path, item.lastModifiedMs) { mutableStateOf<Bitmap?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(item.path, item.lastModifiedMs) {
         clipMeta = viewModel.recordingsRepo.getClipMetadata(item)
@@ -870,17 +920,92 @@ private fun RecordingFileCard(
             }
 
             if (!inSelectionMode) {
-                IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Share", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share",
+                        tint = colors.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
-                IconButton(onClick = onRename, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Rename", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = semantics.recordRed, modifier = Modifier.size(18.dp))
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More actions",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = colors.surfaceContainerHigh
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Rename") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuExpanded = false
+                                onRename()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share") },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuExpanded = false
+                                onShare()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("File details") },
+                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuExpanded = false
+                                onDetails()
+                            }
+                        )
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = semantics.recordRed) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = semantics.recordRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailInfoLine(label: String, value: String) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.primary
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurface
+        )
     }
 }
 

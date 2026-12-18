@@ -30,6 +30,7 @@ import com.evidencerecorder.app.recording.CodecCapabilityInspector
 import com.evidencerecorder.app.recording.EncoderCapabilityReport
 import com.evidencerecorder.app.recording.EvidenceRecordingService
 import com.evidencerecorder.app.recording.LiveRecordingState
+import com.evidencerecorder.app.ui.components.DeviceSpecFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,10 +129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setZoomRatio(zoom: Float) {
-        val clamped = CameraPreviewHub.setZoomRatio(zoom)
-        if (liveRecordingState.value.isRecording && liveRecordingState.value.captureMode.usesCamera) {
-            EvidenceRecordingService.setLiveZoomRatio(getApplication(), clamped)
-        }
+        CameraPreviewHub.setZoomRatio(zoom)
     }
 
     fun startRecording(mode: CaptureMode = _selectedModeBeforeStart.value) {
@@ -211,10 +209,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun buildDeviceDebugInfoText(): String {
         val enc = _encoderReport.value
         val curSettings = settings.value
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
+        val displayDevice = DeviceSpecFormatter.formatDeviceDisplayName(Build.MANUFACTURER, Build.MODEL)
+        val chipsetAbi = DeviceSpecFormatter.formatChipsetAndAbi(socModel, Build.SUPPORTED_ABIS.firstOrNull())
         return buildString {
             appendLine("App: ${AppBranding.APP_FULL_NAME} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • ${BuildConfig.DIST_CHANNEL})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
-            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("Device: $displayDevice")
+            appendLine("Model / Codename: ${Build.BRAND} / ${Build.MODEL} (${Build.DEVICE})")
+            appendLine("Chipset / ABI: $chipsetAbi")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Build ID: ${Build.DISPLAY}")
             appendLine("Storage: ${recordingsRepo.storageResolver.readableFolderPath(curSettings)}")
             appendLine("Video Encoder: ${enc?.preferredVideoLabel ?: "Unknown"}")
             append("Network Permission: Zero (100% Offline APK)")
@@ -233,6 +237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setFloatingButtonEnabled(enabled: Boolean) { viewModelScope.launch { settingsRepo.setFloatingButtonEnabled(enabled) } }
     fun setFloatingButtonSizeDp(dp: Int) { viewModelScope.launch { settingsRepo.setFloatingButtonSizeDp(dp) } }
     fun setFloatingButtonAnimated(animated: Boolean) { viewModelScope.launch { settingsRepo.setFloatingButtonAnimated(animated) } }
+    fun setShowFloatingTimer(show: Boolean) { viewModelScope.launch { settingsRepo.setShowFloatingTimer(show) } }
     fun dismissOnboarding() { viewModelScope.launch { settingsRepo.setOnboardingDismissed(true) } }
     fun markPermissionsRequested(permissions: Collection<String>) {
         viewModelScope.launch { settingsRepo.markPermissionsRequested(permissions) }

@@ -75,6 +75,8 @@ class VideoCapturePipeline(
     @Volatile
     private var activeZoomRatio: Float = CameraPreviewHub.zoomState.value.currentZoom
 
+    private val zoomPostPending = AtomicBoolean(false)
+
     @Volatile
     var cachedOutputFormat: MediaFormat? = null
         private set
@@ -112,8 +114,10 @@ class VideoCapturePipeline(
             try {
                 openCameraAndEncoder(retryOnInUse = true)
                 CameraPreviewHub.setActiveRecordingListener(this)
+                CameraPreviewHub.setActiveRecordingZoomApplier { z -> setZoomRatio(z) }
             } catch (e: Exception) {
                 running.set(false)
+                CameraPreviewHub.setActiveRecordingZoomApplier(null)
                 CameraPreviewHub.clearRecordingTransitionFlag()
                 onError("Video startup failed: ${e.message}")
                 cleanupInternal()
@@ -183,12 +187,15 @@ class VideoCapturePipeline(
         activeZoomRatio = zoom
         val handler = cameraHandler ?: return
         if (!running.get()) return
-        handler.post {
-            if (!running.get()) return@post
-            val cam = cameraDevice ?: return@post
-            val session = captureSession ?: return@post
-            if (activeSurfaces.isEmpty()) return@post
-            applyRepeatingRecordRequest(cam, session, activeSurfaces, handler)
+        if (zoomPostPending.compareAndSet(false, true)) {
+            handler.post {
+                zoomPostPending.set(false)
+                if (!running.get()) return@post
+                val cam = cameraDevice ?: return@post
+                val session = captureSession ?: return@post
+                if (activeSurfaces.isEmpty()) return@post
+                applyRepeatingRecordRequest(cam, session, activeSurfaces, handler)
+            }
         }
     }
 
@@ -205,6 +212,7 @@ class VideoCapturePipeline(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
+        CameraPreviewHub.setActiveRecordingZoomApplier(null)
         CameraPreviewHub.setActiveRecordingListener(null)
         CameraPreviewHub.clearRecordingTransitionFlag()
         val handler = cameraHandler

@@ -15,9 +15,9 @@
 ## 2. How F-Droid Connects to GitHub & Auto-Updates
 
 F-Droid does **not** copy APKs from GitHub Releases directly:
-1. F-Droid's automated `checkupdates` bot polls your GitHub repo (`https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder.git`) for new Git tags matching `^v[0-9]+\.[0-9]+$` (e.g. `v2.0`, `v2.1`).
-2. When you push a new tag (after bumping `appVersionName` and `appVersionCode` in `gradle/libs.versions.toml`), F-Droid checks out that tag, compiles `./gradlew assembleFdroidRelease` in a clean Debian VM (with zero proprietary Google blobs and `dependenciesInfo` omitted), and publishes the update automatically to all F-Droid users.
-3. Because F-Droid signs with its own key (unless Reproducible Builds `Binaries:` is enabled with your release keystore), users should stay on whichever single store channel they installed from.
+1. F-Droid's automated `checkupdates` bot polls your GitHub repo (`https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder.git`) for new Git tags matching `^v[0-9]+\.[0-9]+$` (e.g. `v2.0`, `v2.1`) and reads exact versions from `gradle/libs.versions.toml` via `UpdateCheckData`.
+2. When you push a new tag (after bumping `appVersionName` and `appVersionCode` in `gradle/libs.versions.toml` and adding `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`), F-Droid checks out that tag, compiles `./gradlew assembleFdroidRelease` in a clean Debian VM (with zero proprietary Google blobs and `dependenciesInfo` omitted), and publishes the update automatically to all F-Droid users.
+3. Because F-Droid signs with its own key (unless Reproducible Builds `Binaries:` is enabled with your release keystore), users should stay on whichever single store channel they installed from. Run `fdroid lint io.github.jinsu2005.bgav` in your `fdroiddata` fork before opening the MR to verify metadata hygiene.
 
 ---
 

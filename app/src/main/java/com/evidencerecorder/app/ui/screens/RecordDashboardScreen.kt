@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.TextureView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -30,7 +31,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +74,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +84,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -115,7 +118,9 @@ import com.evidencerecorder.app.ui.components.formatBytesCompact
 import com.evidencerecorder.app.ui.components.formatDurationClock
 import com.evidencerecorder.app.ui.components.tactileClick
 import com.evidencerecorder.app.ui.theme.AppTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class StageVisualState {
     AUDIO_WAVEFORM,
@@ -142,6 +147,7 @@ fun RecordDashboardScreen(
 
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
+    val isDark = AppTheme.isDark
 
     val displayedMode = if (liveState.isRecording) liveState.captureMode else selectedModeBeforeStart
     val displayedLens = if (liveState.isRecording) liveState.cameraLens else selectedLens
@@ -245,7 +251,10 @@ fun RecordDashboardScreen(
                 )
                 Surface(
                     color = if (liveState.isRecording) semantics.recordRedContainer else colors.surfaceContainerHigh,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = if (!isDark && !liveState.isRecording) {
+                        Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                    } else Modifier
                 ) {
                     Text(
                         text = if (displayedMode.usesCamera) settings.videoCodec.shortBadge else "AAC",
@@ -263,6 +272,11 @@ fun RecordDashboardScreen(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
+                        .then(
+                            if (!isDark) {
+                                Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
+                            } else Modifier
+                        )
                         .semantics {
                             contentDescription = if (settings.showVideoPreview) "Hide preview" else "Show preview"
                             role = Role.Button
@@ -281,14 +295,14 @@ fun RecordDashboardScreen(
                                 Icons.Rounded.VisibilityOff
                             },
                             contentDescription = null,
-                            tint = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            tint = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurface,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (settings.showVideoPreview) "Preview On" else "Preview Off",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurfaceVariant
+                            color = if (settings.showVideoPreview) colors.onPrimaryContainer else colors.onSurface
                         )
                     }
                 }
@@ -298,6 +312,11 @@ fun RecordDashboardScreen(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
+                        .then(
+                            if (!isDark) {
+                                Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
+                            } else Modifier
+                        )
                         .tactileClick {
                             if (liveState.isRecording) {
                                 viewModel.postUiMessage("Stop recording to switch audio quality")
@@ -309,6 +328,7 @@ fun RecordDashboardScreen(
                     Text(
                         text = activeAudioPreset.shortChip,
                         style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
                         color = colors.onSurface,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
@@ -637,15 +657,28 @@ private fun LiveCameraPreviewCard(
         }
     }
 
-    val borderWidth = if (isRecording) 2.8.dp else 1.dp
-    val borderColor = if (isRecording) {
-        semantics.recordRed.copy(alpha = pulseAlpha.coerceIn(0.45f, 1f))
-    } else {
-        colors.outlineVariant.copy(alpha = 0.7f)
+    val scope = rememberCoroutineScope()
+    var currentZoomRef by remember { mutableStateOf(zoomState.currentZoom) }
+    val zoomAnimatable = remember { Animatable(zoomState.currentZoom) }
+    var zoomAnimJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(zoomState.currentZoom) {
+        currentZoomRef = zoomState.currentZoom
     }
 
-    var currentZoomRef by remember { mutableStateOf(zoomState.currentZoom) }
-    LaunchedEffect(zoomState.currentZoom) { currentZoomRef = zoomState.currentZoom }
+    fun animateToZoomPreset(targetZoom: Float) {
+        val clamped = targetZoom.coerceIn(zoomState.minZoom, zoomState.maxZoom)
+        zoomAnimJob?.cancel()
+        zoomAnimJob = scope.launch {
+            zoomAnimatable.snapTo(currentZoomRef)
+            zoomAnimatable.animateTo(
+                targetValue = clamped,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            ) {
+                currentZoomRef = value
+                onZoomChange(value)
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -653,16 +686,7 @@ private fun LiveCameraPreviewCard(
             .aspectRatio(3f / 4f)
             .clip(RoundedCornerShape(26.dp))
             .background(Color(0xFF070B12))
-            .border(borderWidth, borderColor, RoundedCornerShape(26.dp))
-            .pointerInput(zoomState.minZoom, zoomState.maxZoom) {
-                detectTransformGestures { _, _, zoomChange, _ ->
-                    if (zoomChange != 1f) {
-                        val next = (currentZoomRef * zoomChange).coerceIn(zoomState.minZoom, zoomState.maxZoom)
-                        currentZoomRef = next
-                        onZoomChange(next)
-                    }
-                }
-            }
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(26.dp))
     ) {
         AndroidView(
             factory = { ctx ->
@@ -695,30 +719,33 @@ private fun LiveCameraPreviewCard(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Studio viewfinder corner brackets (crimson tally highlight while recording!)
-        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-            val bracketLen = 18.dp.toPx()
-            val stroke = 2.4.dp.toPx()
-            val c = if (isRecording) {
-                semantics.recordRed.copy(alpha = pulseAlpha.coerceIn(0.55f, 1f))
-            } else {
-                Color.White.copy(alpha = 0.35f)
-            }
-            val w = size.width
-            val h = size.height
-            // Top-left
-            drawLine(c, Offset(0f, 0f), Offset(bracketLen, 0f), stroke, StrokeCap.Round)
-            drawLine(c, Offset(0f, 0f), Offset(0f, bracketLen), stroke, StrokeCap.Round)
-            // Top-right
-            drawLine(c, Offset(w, 0f), Offset(w - bracketLen, 0f), stroke, StrokeCap.Round)
-            drawLine(c, Offset(w, 0f), Offset(w, bracketLen), stroke, StrokeCap.Round)
-            // Bottom-left
-            drawLine(c, Offset(0f, h), Offset(bracketLen, h), stroke, StrokeCap.Round)
-            drawLine(c, Offset(0f, h), Offset(0f, h - bracketLen), stroke, StrokeCap.Round)
-            // Bottom-right
-            drawLine(c, Offset(w, h), Offset(w - bracketLen, h), stroke, StrokeCap.Round)
-            drawLine(c, Offset(w, h), Offset(w, h - bracketLen), stroke, StrokeCap.Round)
-        }
+        // Dedicated multi-touch pinch-to-zoom layer ABOVE TextureView (never fights HorizontalPager single-finger swipes!)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(zoomState.minZoom, zoomState.maxZoom) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount >= 2) {
+                                zoomAnimJob?.cancel()
+                                val zoomChange = event.calculateZoom()
+                                if (zoomChange != 1f && zoomChange.isFinite()) {
+                                    val next = (currentZoomRef * zoomChange)
+                                        .coerceIn(zoomState.minZoom, zoomState.maxZoom)
+                                    currentZoomRef = next
+                                    onZoomChange(next)
+                                }
+                                event.changes.forEach { change ->
+                                    if (change.pressed) change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+        )
 
         // Top HUD Overlay: High-contrast crimson REC badge when active + Hide Preview button
         Row(
@@ -833,7 +860,7 @@ private fun LiveCameraPreviewCard(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(if (isNear) Color.White else Color.Transparent)
-                                    .tactileClick { onZoomChange(stop) }
+                                    .tactileClick { animateToZoomPreset(stop) }
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1110,6 +1137,7 @@ private fun AudioWaveformStage(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
+    val isDark = AppTheme.isDark
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -1118,7 +1146,7 @@ private fun AudioWaveformStage(
         val glowColor = if (isRecording) {
             semantics.recordRed.copy(alpha = pulseAlpha * 0.22f)
         } else {
-            colors.primary.copy(alpha = 0.08f)
+            colors.primary.copy(alpha = if (isDark) 0.08f else 0.12f)
         }
         Box(
             modifier = Modifier
@@ -1133,7 +1161,10 @@ private fun AudioWaveformStage(
         ) {
             Surface(
                 color = if (isRecording) semantics.recordRed else colors.surfaceContainerHigh,
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(20.dp),
+                modifier = if (!isRecording && !isDark) {
+                    Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.85f), RoundedCornerShape(20.dp))
+                } else Modifier
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -1152,8 +1183,8 @@ private fun AudioWaveformStage(
                     Text(
                         text = if (isRecording) "REC AUDIO • ${audioProfile.shortChip}" else "Audio Ready • ${audioProfile.shortChip}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isRecording) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isRecording) Color.White else colors.onSurfaceVariant
+                        fontWeight = if (isRecording) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (isRecording) Color.White else colors.onSurface
                     )
                 }
             }
@@ -1188,7 +1219,7 @@ private fun AudioWaveformStage(
                 tick = waveformTick,
                 isRecording = isRecording,
                 activeColor = if (audioInterrupted) semantics.warningAmber else colors.primary,
-                idleColor = colors.outlineVariant,
+                idleColor = if (isDark) colors.outlineVariant else colors.outline.copy(alpha = 0.65f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(72.dp)
@@ -1306,15 +1337,23 @@ private fun AudioVideoModeBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
+    val isDark = AppTheme.isDark
     val options = listOf(
         Triple(CaptureMode.AUDIO, Icons.Rounded.Mic, "Audio"),
         Triple(CaptureMode.VIDEO, Icons.Rounded.Videocam, "Video")
     )
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.surfaceContainer,
-        shape = RoundedCornerShape(28.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                colors.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.90f),
+                RoundedCornerShape(28.dp)
+            ),
+        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(28.dp),
+        shadowElevation = if (isDark) 0.dp else 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -1336,7 +1375,7 @@ private fun AudioVideoModeBar(
                 } else if (isSelected) {
                     colors.onPrimaryContainer
                 } else {
-                    colors.onSurfaceVariant
+                    colors.onSurface.copy(alpha = if (isDark) 0.72f else 0.78f)
                 }
                 val bg by animateColorAsState(activeBg, label = "modeBg")
                 val fg by animateColorAsState(activeFg, label = "modeFg")
@@ -1428,6 +1467,7 @@ private fun DockActionButton(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = AppTheme.isDark
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1437,9 +1477,15 @@ private fun DockActionButton(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
+                .then(
+                    if (!isDark) {
+                        Modifier.border(1.dp, colors.outlineVariant, CircleShape)
+                    } else Modifier
+                )
                 .tactileClick(onClick = onClick),
-            color = colors.surfaceContainerHigh,
-            shape = CircleShape
+            color = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest,
+            shape = CircleShape,
+            shadowElevation = if (isDark) 0.dp else 2.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -1453,7 +1499,7 @@ private fun DockActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
+            color = if (isDark) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.82f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

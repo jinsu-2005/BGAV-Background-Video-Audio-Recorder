@@ -235,8 +235,9 @@ data class RecorderSettings(
     val customSaveTreeUri: String = "",
     val customSaveDirPath: String = "",
     val floatingButtonEnabled: Boolean = false,
-    val floatingButtonSizeDp: Int = 44,
+    val floatingButtonSizeDp: Int = 32,
     val floatingButtonAnimated: Boolean = true,
+    val showFloatingTimer: Boolean = true,
     val onboardingDismissed: Boolean = false,
     val micRequestedOnce: Boolean = false,
     val cameraRequestedOnce: Boolean = false,
@@ -258,7 +259,7 @@ class SettingsRepository(private val context: Context) {
     companion object {
         const val MIN_WIDGET_SIZE_DP = 28
         const val MAX_WIDGET_SIZE_DP = 72
-        const val DEFAULT_WIDGET_SIZE_DP = 44
+        const val DEFAULT_WIDGET_SIZE_DP = 32
     }
 
     private object Keys {
@@ -275,8 +276,9 @@ class SettingsRepository(private val context: Context) {
         val CUSTOM_SAVE_TREE_URI = stringPreferencesKey("custom_save_tree_uri")
         val CUSTOM_SAVE_DIR_PATH = stringPreferencesKey("custom_save_dir_path")
         val FLOATING_ENABLED = booleanPreferencesKey("floating_enabled")
-        val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp_v2")
+        val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp_v3")
         val FLOATING_ANIMATED = booleanPreferencesKey("floating_animated")
+        val SHOW_FLOATING_TIMER = booleanPreferencesKey("show_floating_timer")
         val ONBOARDING_DISMISSED = booleanPreferencesKey("onboarding_dismissed")
         val MIC_REQUESTED_ONCE = booleanPreferencesKey("mic_requested_once")
         val CAM_REQUESTED_ONCE = booleanPreferencesKey("cam_requested_once")
@@ -308,6 +310,7 @@ class SettingsRepository(private val context: Context) {
             floatingButtonSizeDp = (prefs[Keys.FLOATING_SIZE_DP] ?: DEFAULT_WIDGET_SIZE_DP)
                 .coerceIn(MIN_WIDGET_SIZE_DP, MAX_WIDGET_SIZE_DP),
             floatingButtonAnimated = prefs[Keys.FLOATING_ANIMATED] ?: true,
+            showFloatingTimer = prefs[Keys.SHOW_FLOATING_TIMER] ?: true,
             onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
             micRequestedOnce = prefs[Keys.MIC_REQUESTED_ONCE] ?: false,
             cameraRequestedOnce = prefs[Keys.CAM_REQUESTED_ONCE] ?: false,
@@ -383,6 +386,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFloatingButtonAnimated(animated: Boolean) {
         context.settingsDataStore.edit { it[Keys.FLOATING_ANIMATED] = animated }
+    }
+
+    suspend fun setShowFloatingTimer(show: Boolean) {
+        context.settingsDataStore.edit { it[Keys.SHOW_FLOATING_TIMER] = show }
     }
 
     suspend fun setOnboardingDismissed(dismissed: Boolean) {

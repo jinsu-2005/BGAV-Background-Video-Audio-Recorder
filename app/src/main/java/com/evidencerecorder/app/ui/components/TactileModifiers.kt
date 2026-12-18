@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.evidencerecorder.app.config.CameraLensPreference
+import com.evidencerecorder.app.ui.theme.AppTheme
 
 /**
  * 120Hz layer-only tactile spring click effect (zero layout/recomposition churn on press).
@@ -167,6 +169,7 @@ fun CameraLensFlipButton(
     onFlip: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDark = AppTheme.isDark
     var flipStep by remember { mutableIntStateOf(0) }
     val rotationY by animateFloatAsState(
         targetValue = flipStep * 180f,
@@ -197,12 +200,14 @@ fun CameraLensFlipButton(
                     cameraDistance = 12f * density
                 }
                 .clip(CircleShape)
+                .border(1.dp, colors.primary.copy(alpha = if (isDark) 0.22f else 0.30f), CircleShape)
                 .tactileClick(enabled = enabled) {
                     flipStep++
                     onFlip()
                 },
             color = colors.primaryContainer,
-            shape = CircleShape
+            shape = CircleShape,
+            shadowElevation = if (isDark) 0.dp else 2.dp
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -229,7 +234,7 @@ fun CameraLensFlipButton(
         Text(
             text = lens.label,
             style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
+            color = if (isDark) colors.onSurfaceVariant else colors.onSurface.copy(alpha = 0.82f),
             maxLines = 1
         )
     }

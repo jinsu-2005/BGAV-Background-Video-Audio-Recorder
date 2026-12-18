@@ -70,10 +70,10 @@ private val LightSemanticColors = SemanticColors(
     warningAmber = Color(0xFFB45309),
     warningAmberContainer = Color(0xFFFEF3C7),
     onWarningAmberContainer = Color(0xFF78350F),
-    glassSurface = Color(0xD9FFFFFF),
-    glassSurfaceElevated = Color(0xE8F8FAFF),
-    glassBorderTop = Color(0xCCFFFFFF),
-    glassBorderBottom = Color(0x2E0F172A),
+    glassSurface = Color(0xECF8FAFE),
+    glassSurfaceElevated = Color(0xF7FFFFFF),
+    glassBorderTop = Color(0xFFFFFFFF),
+    glassBorderBottom = Color(0x3D0F172A),
     heartPink = Color(0xFFE11D48)
 )
 
@@ -143,7 +143,7 @@ private val FallbackLightColorScheme = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE2EAF5),
     surfaceContainerHighest = Color(0xFFD6E0EE),
     outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFD1DAE8),
+    outlineVariant = Color(0xFFC2CEDF),
     error = Color(0xFFDC2626),
     onError = Color.White,
     errorContainer = Color(0xFFFEE2E2),
