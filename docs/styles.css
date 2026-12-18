@@ -421,6 +421,47 @@ body {
   height: auto;
 }
 
+.gallery-more-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
+.btn-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, transform 0.14s ease, color 0.18s ease;
+}
+
+.btn-more:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-more:active {
+  transform: scale(0.97);
+}
+
+.btn-more .chevron-icon {
+  transition: transform 0.2s ease;
+}
+
+.btn-more[aria-expanded="true"] .chevron-icon {
+  transform: rotate(180deg);
+}
+
 /* 4-Card Consumer Feature Bento */
 .feature-bento {
   display: grid;

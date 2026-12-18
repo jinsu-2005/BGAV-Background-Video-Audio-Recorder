@@ -1,22 +1,22 @@
 (function () {
   "use strict";
 
+  var INITIAL_VISIBLE = 3;
+
   var GALLERIES = {
     dark: [
       { src: "assets/screenshots/dark/1-record.png", alt: "One-Tap Recording — Dark Theme" },
       { src: "assets/screenshots/dark/2-video.png", alt: "Live Video & Zoom — Dark Theme" },
       { src: "assets/screenshots/dark/3-files.png", alt: "Organized by Date — Dark Theme" },
-      { src: "assets/screenshots/dark/4-settings.png", alt: "Simple Preferences — Dark Theme" },
-      { src: "assets/screenshots/dark/5-widget.png", alt: "Quick Floating Dial — Dark Theme" },
-      { src: "assets/screenshots/dark/6-notification.png", alt: "Notification Controls — Dark Theme" }
+      { src: "assets/screenshots/dark/4-widget.png", alt: "Quick Floating Dial — Dark Theme" },
+      { src: "assets/screenshots/dark/5-notification.png", alt: "Notification Controls — Dark Theme" }
     ],
     light: [
       { src: "assets/screenshots/light/1-record.png", alt: "Clean Light Theme — Audio Recorder" },
       { src: "assets/screenshots/light/2-video.png", alt: "Smooth Video Zoom — Light Theme" },
       { src: "assets/screenshots/light/3-files.png", alt: "Instant Playback — Light Theme" },
-      { src: "assets/screenshots/light/4-settings.png", alt: "Made Your Way — Light Theme" },
-      { src: "assets/screenshots/light/5-widget.png", alt: "Floating Controls — Light Theme" },
-      { src: "assets/screenshots/light/6-about.png", alt: "Transparent & Offline — Light Theme" }
+      { src: "assets/screenshots/light/4-widget.png", alt: "Floating Controls — Light Theme" },
+      { src: "assets/screenshots/light/5-settings.png", alt: "Made Your Way — Light Theme" }
     ]
   };
 
@@ -27,6 +27,8 @@
   var heroImg = document.getElementById("hero-preview-img");
   var gridEl = document.getElementById("screenshot-grid");
   var galleryBtns = document.querySelectorAll("[data-gallery-theme]");
+  var moreBtn = document.getElementById("gallery-more-btn");
+  var moreLabel = document.getElementById("gallery-more-label");
 
   var lightbox = document.getElementById("lightbox");
   var lbImg = document.getElementById("lb-img");
@@ -35,7 +37,22 @@
   var lbNext = document.getElementById("lb-next");
 
   var activeGalleryTheme = root.getAttribute("data-theme") === "light" ? "light" : "dark";
+  var galleryExpanded = false;
   var lightboxIndex = 0;
+
+  function syncMoreButton(totalCount) {
+    if (!moreBtn || !moreLabel) return;
+    var extraCount = Math.max(0, totalCount - INITIAL_VISIBLE);
+    if (extraCount === 0) {
+      moreBtn.hidden = true;
+      return;
+    }
+    moreBtn.hidden = false;
+    moreBtn.setAttribute("aria-expanded", galleryExpanded ? "true" : "false");
+    moreLabel.textContent = galleryExpanded
+      ? "Show fewer"
+      : "View more screens (+" + extraCount + ")";
+  }
 
   function renderGallery(theme, animate) {
     activeGalleryTheme = theme === "light" ? "light" : "dark";
@@ -46,24 +63,30 @@
     });
 
     var items = GALLERIES[activeGalleryTheme];
+    var visibleCount = galleryExpanded ? items.length : Math.min(INITIAL_VISIBLE, items.length);
+    syncMoreButton(items.length);
+
     var updateCards = function () {
       gridEl.innerHTML = "";
-      items.forEach(function (item, idx) {
-        var card = document.createElement("button");
-        card.type = "button";
-        card.className = "shot-card";
-        card.setAttribute("aria-label", "Preview " + item.alt);
-        card.addEventListener("click", function () {
-          openLightbox(idx);
-        });
+      for (var idx = 0; idx < visibleCount; idx++) {
+        (function (i) {
+          var item = items[i];
+          var card = document.createElement("button");
+          card.type = "button";
+          card.className = "shot-card";
+          card.setAttribute("aria-label", "Preview " + item.alt);
+          card.addEventListener("click", function () {
+            openLightbox(i);
+          });
 
-        var img = document.createElement("img");
-        img.src = item.src;
-        img.alt = item.alt;
-        img.loading = "lazy";
-        card.appendChild(img);
-        gridEl.appendChild(card);
-      });
+          var img = document.createElement("img");
+          img.src = item.src;
+          img.alt = item.alt;
+          img.loading = "lazy";
+          card.appendChild(img);
+          gridEl.appendChild(card);
+        })(idx);
+      }
       gridEl.classList.remove("is-switching");
     };
 
@@ -127,6 +150,13 @@
     });
   });
 
+  if (moreBtn) {
+    moreBtn.addEventListener("click", function () {
+      galleryExpanded = !galleryExpanded;
+      renderGallery(activeGalleryTheme, true);
+    });
+  }
+
   if (lbClose) lbClose.addEventListener("click", closeLightbox);
   if (lbPrev) lbPrev.addEventListener("click", function () { openLightbox(lightboxIndex - 1); });
   if (lbNext) lbNext.addEventListener("click", function () { openLightbox(lightboxIndex + 1); });
@@ -143,12 +173,10 @@
     if (e.key === "ArrowRight") openLightbox(lightboxIndex + 1);
   });
 
-  // Initialize theme + gallery cleanly
   var initialTheme = root.getAttribute("data-theme") === "light" ? "light" : "dark";
   applySiteTheme(initialTheme, false);
   renderGallery(initialTheme, false);
 
-  // Dynamically keep direct download links pointed to the newest GitHub Release APK
   fetch("https://api.github.com/repos/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (rel) {

@@ -137,7 +137,7 @@
       </div>
 
       <div id="screenshot-grid" class="screenshot-grid" aria-live="polite">
-        <!-- Populated cleanly via app.js with fallback static items -->
+        <!-- Shows 3 main highlighted screenshots by default; View more reveals the rest -->
         <button type="button" class="shot-card" data-index="0">
           <img src="assets/screenshots/dark/1-record.png" alt="One-Tap Recording" loading="lazy" />
         </button>
@@ -147,14 +147,14 @@
         <button type="button" class="shot-card" data-index="2">
           <img src="assets/screenshots/dark/3-files.png" alt="Organized by Date" loading="lazy" />
         </button>
-        <button type="button" class="shot-card" data-index="3">
-          <img src="assets/screenshots/dark/4-settings.png" alt="Simple Preferences" loading="lazy" />
-        </button>
-        <button type="button" class="shot-card" data-index="4">
-          <img src="assets/screenshots/dark/5-widget.png" alt="Quick Floating Dial" loading="lazy" />
-        </button>
-        <button type="button" class="shot-card" data-index="5">
-          <img src="assets/screenshots/dark/6-notification.png" alt="Notification Controls" loading="lazy" />
+      </div>
+
+      <div class="gallery-more-row">
+        <button type="button" id="gallery-more-btn" class="btn-more" aria-expanded="false">
+          <span id="gallery-more-label">View more screens</span>
+          <svg class="chevron-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
         </button>
       </div>
     </section>

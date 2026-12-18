@@ -1,14 +1,43 @@
-*.iml
-.gradle
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# Local environment & signing secrets (NEVER commit)
 /local.properties
-/.idea/
-.DS_Store
-/build
-/app/build
-/captures
-.externalNativeBuild
-.cxx
+/keystore/
 *.jks
 *.keystore
-/keystore/
+*.p12
+*.pem
+.env
+.env.*
+google-services.json
+
+# Compiled packages & release staging
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+/release-dist/
+
+# IDE, OS & crash logs
+/.idea/
+*.iml
+/.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.hprof
+hs_err_pid*.log
+
+# Local device QA captures & scratch artifacts
 /qa-reports/
+/tmp/
+*.tmp
