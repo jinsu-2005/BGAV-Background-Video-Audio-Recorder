@@ -5,6 +5,7 @@
 
 package com.evidencerecorder.app.config
 
+import android.Manifest
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -15,8 +16,28 @@ import com.evidencerecorder.app.recording.CaptureMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private val Context.settingsDataStore by preferencesDataStore(name = "recorder_prefs_v2")
+
+/**
+ * Pure exact bitrate-to-storage calculator:
+ * `MB/hr = (totalBitsPerSecond * 3600) / (8 * 1_000_000) = totalBitrateBps * 0.00045`
+ */
+object StorageRateCalculator {
+    fun exactMbPerHour(totalBitrateBps: Long): Double =
+        (totalBitrateBps.coerceAtLeast(0L) * 3600.0) / 8_000_000.0
+
+    fun formatEstimatedPerHour(totalBitrateBps: Long): String {
+        val mb = exactMbPerHour(totalBitrateBps)
+        return when {
+            mb >= 1000.0 -> String.format(Locale.US, "~%.2f GB/hr", mb / 1000.0)
+            mb >= 10.0 -> String.format(Locale.US, "~%d MB/hr", mb.roundToInt())
+            else -> String.format(Locale.US, "~%.1f MB/hr", mb)
+        }
+    }
+}
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("System"),
@@ -27,146 +48,160 @@ enum class AppThemeMode(val label: String) {
 enum class AudioProfile(
     val title: String,
     val shortChip: String,
-    val dropdownLabel: String,
-    val subtitle: String,
     val sampleRateHz: Int,
     val bitrateBps: Int,
-    val channelCount: Int,
-    val estimatedMbPerHour: Int
+    val channelCount: Int
 ) {
     VOICE_SAVER_24K(
         title = "Voice Saver",
         shortChip = "24k Saver",
-        dropdownLabel = "Voice Saver • 24 kbps Mono (~11 MB/hr)",
-        subtitle = "16 kHz • 24 kbps Mono • ~11 MB/hr",
         sampleRateHz = 16_000,
         bitrateBps = 24_000,
-        channelCount = 1,
-        estimatedMbPerHour = 11
+        channelCount = 1
     ),
     STANDARD_48K(
         title = "Standard",
         shortChip = "48k Std",
-        dropdownLabel = "Standard • 48 kbps Mono (~22 MB/hr)",
-        subtitle = "24 kHz • 48 kbps Mono • ~22 MB/hr",
         sampleRateHz = 24_000,
         bitrateBps = 48_000,
-        channelCount = 1,
-        estimatedMbPerHour = 22
+        channelCount = 1
     ),
     HIGH_CLARITY_96K(
         title = "High Clarity",
         shortChip = "96k High",
-        dropdownLabel = "High Clarity • 96 kbps Mono (~43 MB/hr)",
-        subtitle = "48 kHz • 96 kbps Mono • ~43 MB/hr",
         sampleRateHz = 48_000,
         bitrateBps = 96_000,
-        channelCount = 1,
-        estimatedMbPerHour = 43
+        channelCount = 1
     ),
     STUDIO_HD_160K(
         title = "Studio HD",
         shortChip = "160k HD",
-        dropdownLabel = "Studio HD • 160 kbps Stereo (~72 MB/hr)",
-        subtitle = "48 kHz • 160 kbps Stereo • ~72 MB/hr",
         sampleRateHz = 48_000,
         bitrateBps = 160_000,
-        channelCount = 2,
-        estimatedMbPerHour = 72
-    )
+        channelCount = 2
+    );
+
+    val channelLabel: String
+        get() = if (channelCount == 2) "Stereo" else "Mono"
+
+    val exactRateText: String
+        get() = StorageRateCalculator.formatEstimatedPerHour(bitrateBps.toLong())
+
+    val subtitle: String
+        get() = "${sampleRateHz / 1000} kHz • ${bitrateBps / 1000} kbps $channelLabel • $exactRateText"
+
+    val dropdownLabel: String
+        get() = "$title • ${bitrateBps / 1000} kbps $channelLabel ($exactRateText)"
 }
 
 enum class VideoQualityProfile(
     val title: String,
     val shortChip: String,
     val dockLabel: String,
-    val dropdownLabel: String,
     val fileTag: String,
-    val subtitle: String,
     val width: Int,
     val height: Int,
     val targetFps: Int,
-    val bitrateBps: Int,
-    val estimatedMbPerHour: Int
+    val hevcBitrateBps: Int,
+    val avcBitrateBps: Int,
+    val thermalTag: String
 ) {
     SAVER_480P_8FPS(
         title = "480p Endurance",
         shortChip = "480p 8fps",
         dockLabel = "480p 8f",
-        dropdownLabel = "480p Endurance • 8 fps (~110 MB/hr)",
         fileTag = "480p8",
-        subtitle = "8 fps ultra-cool • ~110 MB/hr",
         width = 854,
         height = 480,
         targetFps = 8,
-        bitrateBps = 250_000,
-        estimatedMbPerHour = 110
+        hevcBitrateBps = 200_000,
+        avcBitrateBps = 280_000,
+        thermalTag = "8 fps ultra-cool"
     ),
     POCKET_720P_8FPS(
         title = "720p Pocket",
         shortChip = "720p 8fps",
         dockLabel = "720p 8f",
-        dropdownLabel = "720p Pocket • 8 fps (~205 MB/hr)",
         fileTag = "720p8",
-        subtitle = "8 fps low-heat • ~205 MB/hr",
         width = 1280,
         height = 720,
         targetFps = 8,
-        bitrateBps = 450_000,
-        estimatedMbPerHour = 205
+        hevcBitrateBps = 360_000,
+        avcBitrateBps = 520_000,
+        thermalTag = "8 fps low-heat"
     ),
     SMOOTH_720P_30FPS(
         title = "720p Smooth",
         shortChip = "720p 30fps",
         dockLabel = "720p 30",
-        dropdownLabel = "720p Smooth • 30 fps (~675 MB/hr)",
         fileTag = "720p30",
-        subtitle = "30 fps balanced • ~675 MB/hr",
         width = 1280,
         height = 720,
         targetFps = 30,
-        bitrateBps = 1_500_000,
-        estimatedMbPerHour = 675
+        hevcBitrateBps = 1_200_000,
+        avcBitrateBps = 1_800_000,
+        thermalTag = "30 fps balanced"
     ),
     FULL_1080P_30FPS(
         title = "1080p Full HD",
         shortChip = "1080p 30fps",
         dockLabel = "1080p 30",
-        dropdownLabel = "1080p Full HD • 30 fps (~1.5 GB/hr)",
         fileTag = "1080p30",
-        subtitle = "30 fps crisp • ~1.5 GB/hr",
         width = 1920,
         height = 1080,
         targetFps = 30,
-        bitrateBps = 3_500_000,
-        estimatedMbPerHour = 1550
+        hevcBitrateBps = 2_500_000,
+        avcBitrateBps = 3_600_000,
+        thermalTag = "30 fps crisp"
     ),
     SMOOTH_1080P_60FPS(
         title = "1080p 60fps",
         shortChip = "1080p 60fps",
         dockLabel = "1080p 60",
-        dropdownLabel = "1080p Smooth • 60 fps (~2.7 GB/hr)",
         fileTag = "1080p60",
-        subtitle = "60 fps fluid motion • ~2.7 GB/hr",
         width = 1920,
         height = 1080,
         targetFps = 60,
-        bitrateBps = 6_000_000,
-        estimatedMbPerHour = 2700
+        hevcBitrateBps = 4_500_000,
+        avcBitrateBps = 6_400_000,
+        thermalTag = "60 fps fluid"
     ),
     UHD_4K_30FPS(
         title = "4K Ultra HD",
         shortChip = "4K 30fps",
         dockLabel = "4K 30",
-        dropdownLabel = "4K Ultra HD • 30 fps (~5.4 GB/hr)",
         fileTag = "4K30",
-        subtitle = "2160p max detail • ~5.4 GB/hr",
         width = 3840,
         height = 2160,
         targetFps = 30,
-        bitrateBps = 12_000_000,
-        estimatedMbPerHour = 5400
-    )
+        hevcBitrateBps = 9_500_000,
+        avcBitrateBps = 13_500_000,
+        thermalTag = "2160p max detail"
+    );
+
+    val bitrateBps: Int
+        get() = hevcBitrateBps
+
+    fun effectiveBitrateBps(codec: VideoCodecPreference): Int =
+        if (codec == VideoCodecPreference.HEVC_H265) hevcBitrateBps else avcBitrateBps
+
+    fun exactRateText(
+        codec: VideoCodecPreference = VideoCodecPreference.HEVC_H265,
+        audioProfile: AudioProfile = AudioProfile.HIGH_CLARITY_96K
+    ): String {
+        val totalBps = effectiveBitrateBps(codec).toLong() + audioProfile.bitrateBps.toLong()
+        return StorageRateCalculator.formatEstimatedPerHour(totalBps)
+    }
+
+    fun formattedSubtitle(
+        codec: VideoCodecPreference = VideoCodecPreference.HEVC_H265,
+        audioProfile: AudioProfile = AudioProfile.HIGH_CLARITY_96K
+    ): String = "$thermalTag • ${exactRateText(codec, audioProfile)}"
+
+    fun formattedDropdownLabel(
+        codec: VideoCodecPreference = VideoCodecPreference.HEVC_H265,
+        audioProfile: AudioProfile = AudioProfile.HIGH_CLARITY_96K
+    ): String = "$title • $targetFps fps (${exactRateText(codec, audioProfile)})"
 }
 
 enum class VideoCodecPreference(val title: String, val shortBadge: String) {
@@ -195,21 +230,36 @@ data class RecorderSettings(
     val videoCodec: VideoCodecPreference = VideoCodecPreference.HEVC_H265,
     val cameraLens: CameraLensPreference = CameraLensPreference.BACK,
     val showVideoPreview: Boolean = true,
-    val autoSplitInterval: AutoSplitInterval = AutoSplitInterval.MIN_10,
+    val autoSplitInterval: AutoSplitInterval = AutoSplitInterval.OFF,
     val lowStorageAlertGb: Int = 2,
     val customSaveTreeUri: String = "",
     val customSaveDirPath: String = "",
     val floatingButtonEnabled: Boolean = false,
-    val floatingButtonSizeDp: Int = 56,
+    val floatingButtonSizeDp: Int = 44,
     val floatingButtonAnimated: Boolean = true,
     val onboardingDismissed: Boolean = false,
-    val corePermissionsRequestedOnce: Boolean = false
+    val micRequestedOnce: Boolean = false,
+    val cameraRequestedOnce: Boolean = false,
+    val notificationsRequestedOnce: Boolean = false
 ) {
     val hasCustomSavePath: Boolean
         get() = customSaveDirPath.isNotBlank() || customSaveTreeUri.isNotBlank()
+
+    fun wasPermissionRequestedBefore(permission: String): Boolean = when (permission) {
+        Manifest.permission.RECORD_AUDIO -> micRequestedOnce
+        Manifest.permission.CAMERA -> cameraRequestedOnce
+        Manifest.permission.POST_NOTIFICATIONS -> notificationsRequestedOnce
+        else -> false
+    }
 }
 
 class SettingsRepository(private val context: Context) {
+
+    companion object {
+        const val MIN_WIDGET_SIZE_DP = 28
+        const val MAX_WIDGET_SIZE_DP = 72
+        const val DEFAULT_WIDGET_SIZE_DP = 44
+    }
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -220,15 +270,17 @@ class SettingsRepository(private val context: Context) {
         val VIDEO_CODEC = stringPreferencesKey("video_codec")
         val CAMERA_LENS = stringPreferencesKey("camera_lens")
         val SHOW_VIDEO_PREVIEW = booleanPreferencesKey("show_video_preview")
-        val AUTO_SPLIT = stringPreferencesKey("auto_split")
+        val AUTO_SPLIT = stringPreferencesKey("auto_split_v2")
         val LOW_STORAGE_ALERT_GB = intPreferencesKey("low_storage_alert_gb")
         val CUSTOM_SAVE_TREE_URI = stringPreferencesKey("custom_save_tree_uri")
         val CUSTOM_SAVE_DIR_PATH = stringPreferencesKey("custom_save_dir_path")
         val FLOATING_ENABLED = booleanPreferencesKey("floating_enabled")
-        val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp")
+        val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp_v2")
         val FLOATING_ANIMATED = booleanPreferencesKey("floating_animated")
         val ONBOARDING_DISMISSED = booleanPreferencesKey("onboarding_dismissed")
-        val CORE_PERMS_REQUESTED_ONCE = booleanPreferencesKey("core_perms_requested_once")
+        val MIC_REQUESTED_ONCE = booleanPreferencesKey("mic_requested_once")
+        val CAM_REQUESTED_ONCE = booleanPreferencesKey("cam_requested_once")
+        val NOTIF_REQUESTED_ONCE = booleanPreferencesKey("notif_requested_once")
     }
 
     val settingsFlow: Flow<RecorderSettings> = context.settingsDataStore.data.map { prefs ->
@@ -248,15 +300,18 @@ class SettingsRepository(private val context: Context) {
                 ?: CameraLensPreference.BACK,
             showVideoPreview = prefs[Keys.SHOW_VIDEO_PREVIEW] ?: true,
             autoSplitInterval = prefs[Keys.AUTO_SPLIT]?.let { n -> AutoSplitInterval.entries.firstOrNull { it.name == n } }
-                ?: AutoSplitInterval.MIN_10,
+                ?: AutoSplitInterval.OFF,
             lowStorageAlertGb = (prefs[Keys.LOW_STORAGE_ALERT_GB] ?: 2).coerceIn(1, 10),
             customSaveTreeUri = prefs[Keys.CUSTOM_SAVE_TREE_URI] ?: "",
             customSaveDirPath = prefs[Keys.CUSTOM_SAVE_DIR_PATH] ?: "",
             floatingButtonEnabled = prefs[Keys.FLOATING_ENABLED] ?: false,
-            floatingButtonSizeDp = (prefs[Keys.FLOATING_SIZE_DP] ?: 56).coerceIn(44, 76),
+            floatingButtonSizeDp = (prefs[Keys.FLOATING_SIZE_DP] ?: DEFAULT_WIDGET_SIZE_DP)
+                .coerceIn(MIN_WIDGET_SIZE_DP, MAX_WIDGET_SIZE_DP),
             floatingButtonAnimated = prefs[Keys.FLOATING_ANIMATED] ?: true,
             onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
-            corePermissionsRequestedOnce = prefs[Keys.CORE_PERMS_REQUESTED_ONCE] ?: false
+            micRequestedOnce = prefs[Keys.MIC_REQUESTED_ONCE] ?: false,
+            cameraRequestedOnce = prefs[Keys.CAM_REQUESTED_ONCE] ?: false,
+            notificationsRequestedOnce = prefs[Keys.NOTIF_REQUESTED_ONCE] ?: false
         )
     }
 
@@ -321,7 +376,9 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setFloatingButtonSizeDp(dp: Int) {
-        context.settingsDataStore.edit { it[Keys.FLOATING_SIZE_DP] = dp.coerceIn(44, 76) }
+        context.settingsDataStore.edit {
+            it[Keys.FLOATING_SIZE_DP] = dp.coerceIn(MIN_WIDGET_SIZE_DP, MAX_WIDGET_SIZE_DP)
+        }
     }
 
     suspend fun setFloatingButtonAnimated(animated: Boolean) {
@@ -332,7 +389,15 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit { it[Keys.ONBOARDING_DISMISSED] = dismissed }
     }
 
-    suspend fun setCorePermissionsRequestedOnce(requested: Boolean) {
-        context.settingsDataStore.edit { it[Keys.CORE_PERMS_REQUESTED_ONCE] = requested }
+    suspend fun markPermissionsRequested(permissions: Collection<String>) {
+        context.settingsDataStore.edit { prefs ->
+            for (perm in permissions) {
+                when (perm) {
+                    Manifest.permission.RECORD_AUDIO -> prefs[Keys.MIC_REQUESTED_ONCE] = true
+                    Manifest.permission.CAMERA -> prefs[Keys.CAM_REQUESTED_ONCE] = true
+                    Manifest.permission.POST_NOTIFICATIONS -> prefs[Keys.NOTIF_REQUESTED_ONCE] = true
+                }
+            }
+        }
     }
 }

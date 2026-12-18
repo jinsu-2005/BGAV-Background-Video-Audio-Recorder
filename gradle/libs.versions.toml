@@ -1,5 +1,6 @@
 [versions]
-appVersionName = "1.1"
+appVersionName = "2.0"
+appVersionCode = "200"
 agp = "8.11.1"
 kotlin = "2.2.10"
 coreKtx = "1.15.0"

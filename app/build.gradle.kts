@@ -6,14 +6,14 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Explicit two-part MAJOR.MINOR release version (centralized in gradle/libs.versions.toml)
+// Explicit two-part MAJOR.MINOR release version & static F-Droid floor (gradle/libs.versions.toml)
 val resolvedVersionName: String = libs.versions.appVersionName.get()
+val minVersionCodeFloor: Int = libs.versions.appVersionCode.get().toInt()
 
 // Strictly increasing positive integer versionCode:
 // 1) CI/CD BUILD_NUMBER or GITHUB_RUN_NUMBER
 // 2) Local Git commit count (`git rev-list --count HEAD`)
-// 3) Fallback floor (never decreases below minVersionCodeFloor)
-val minVersionCodeFloor = 1
+// 3) Baseline floor from libs.versions.toml (never decreases; cleanly parsed by F-Droid checkupdates)
 val resolvedVersionCode: Int = run {
     val ciNumber = providers.environmentVariable("BUILD_NUMBER")
         .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
@@ -37,7 +37,7 @@ val resolvedVersionCode: Int = run {
         null
     }
 
-    maxOf(minVersionCodeFloor, ciNumber ?: gitCommitCount ?: 1)
+    maxOf(minVersionCodeFloor, ciNumber ?: gitCommitCount ?: minVersionCodeFloor)
 }
 
 android {
@@ -56,14 +56,22 @@ android {
 
     flavorDimensions += "distribution"
     productFlavors {
-        create("foss") {
+        create("github") {
             dimension = "distribution"
             buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "true")
-            buildConfigField("String", "DIST_CHANNEL", "\"FOSS / F-Droid\"")
+            buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "true")
+            buildConfigField("String", "DIST_CHANNEL", "\"GitHub\"")
+        }
+        create("fdroid") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "true")
+            buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "false")
+            buildConfigField("String", "DIST_CHANNEL", "\"F-Droid\"")
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "false")
+            buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "false")
             buildConfigField("String", "DIST_CHANNEL", "\"Google Play\"")
         }
     }
