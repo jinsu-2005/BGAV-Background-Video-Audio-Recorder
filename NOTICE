@@ -1,0 +1,59 @@
+BGAV: Background Video Recorder (BGAV Rec)
+Copyright (C) 2025-2026 Jinsu (@jinsu-2005) <jinsu.j2005@gmail.com>
+Official Repository: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder
+
+================================================================================
+ORIGINAL CREATOR ATTRIBUTION & GNU GPLv3 SECTION 7(b) ADDITIONAL TERMS
+================================================================================
+
+This software is licensed under the GNU General Public License, Version 3.0 or
+(at your option) any later version (SPDX: GPL-3.0-or-later). See the full
+license text in the LICENSE file.
+
+In accordance with Sections 4, 5(d), and 7(b) of the GNU General Public License
+Version 3 (Preservation of Specified Reasonable Legal Notices and Author
+Attributions):
+
+1. SOURCE & REPOSITORY ATTRIBUTION:
+   All copies, clones, forks, or modified distributions of this software in
+   source or binary form MUST keep intact all original copyright notices
+   crediting Jinsu (@jinsu-2005) as Original Creator in this NOTICE file,
+   AUTHORS.md, and all SPDX source file headers. Contributors who modify files
+   may append their own copyright lines alongside — never replacing or deleting
+   — the Original Creator copyright notice.
+
+2. INTERACTIVE USER INTERFACE LEGAL NOTICE (GPLv3 Section 5(d) & 7(b)):
+   Every modified or derivative interactive version of this application MUST
+   preserve a clear, visible Original Creator attribution notice in its About /
+   Legal screen stating:
+
+     "Originally created by Jinsu (@jinsu-2005) — Based on BGAV: Background
+      Video Recorder (https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder)"
+
+   Removing, obscuring, or stripping the Original Creator attribution or legal
+   notices from source files or interactive screens violates GPLv3 Sections
+   5(d) and 7(b) and automatically terminates license rights under Section 8.
+
+3. TRADEMARK & OFFICIAL BRAND RESERVATION (GPLv3 Section 7(e)):
+   This license does NOT grant permission to use the trade names, trademarks,
+   service marks, official package ID (`io.github.jinsu2005.bgav`), or official
+   logos of BGAV: Background Video Recorder (`BGAV Rec`), except as expressly
+   permitted in TRADEMARK.md (including official unmodified F-Droid builds).
+
+================================================================================
+THIRD-PARTY OPEN-SOURCE COMPONENTS (100% FOSS / APACHE-2.0)
+================================================================================
+
+BGAV: Background Video Recorder includes zero proprietary SDKs, zero analytics,
+and zero network permissions. Runtime libraries used:
+
+- AndroidX Core KTX, Lifecycle, Activity Compose (Apache License 2.0)
+  Copyright (C) The Android Open Source Project
+- Jetpack Compose & Material 3 (Apache License 2.0)
+  Copyright (C) The Android Open Source Project
+- AndroidX DataStore Preferences (Apache License 2.0)
+  Copyright (C) The Android Open Source Project
+- AndroidX Media3 (Muxer, Container, Common, ExoPlayer, UI) (Apache License 2.0)
+  Copyright (C) The Android Open Source Project
+- Kotlin Standard Library & Kotlinx Coroutines (Apache License 2.0)
+  Copyright (C) JetBrains s.r.o. and Kotlin Programming Language contributors
