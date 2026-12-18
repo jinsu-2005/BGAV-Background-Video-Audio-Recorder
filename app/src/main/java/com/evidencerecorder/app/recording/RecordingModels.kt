@@ -22,6 +22,8 @@ data class EncoderCapabilityReport(
     val hevcEncoderName: String?,
     val hasHardwareAvc: Boolean,
     val avcEncoderName: String?,
+    val hasHardwareAv1: Boolean = false,
+    val av1EncoderName: String? = null,
     val preferredVideoMime: String,
     val preferredVideoLabel: String
 )

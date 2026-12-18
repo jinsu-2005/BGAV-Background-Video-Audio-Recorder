@@ -67,8 +67,13 @@ class VideoCapturePipeline(
     private var encoderInputSurface: Surface? = null
     private var activePreviewSurface: Surface? = null
     private var activePreviewTexture: SurfaceTexture? = null
-    private var chosenSize: Size = Size(1280, 720)
+    private var activeSurfaces: List<Surface> = emptyList()
+    private var cameraCharacteristics: CameraCharacteristics? = null
+    private var chosenSize: Size = Size(1920, 1080)
     private var chosenFpsRange: Range<Int>? = null
+
+    @Volatile
+    private var activeZoomRatio: Float = CameraPreviewHub.zoomState.value.currentZoom
 
     @Volatile
     var cachedOutputFormat: MediaFormat? = null
@@ -174,6 +179,19 @@ class VideoCapturePipeline(
         }
     }
 
+    fun setZoomRatio(zoom: Float) {
+        activeZoomRatio = zoom
+        val handler = cameraHandler ?: return
+        if (!running.get()) return
+        handler.post {
+            if (!running.get()) return@post
+            val cam = cameraDevice ?: return@post
+            val session = captureSession ?: return@post
+            if (activeSurfaces.isEmpty()) return@post
+            applyRepeatingRecordRequest(cam, session, activeSurfaces, handler)
+        }
+    }
+
     fun requestImmediateKeyFrame() {
         val codec = mediaCodec ?: return
         if (!running.get()) return
@@ -230,7 +248,12 @@ class VideoCapturePipeline(
         val cameraId = selectCameraId(cameraManager, targetFacing)
             ?: throw IllegalStateException("No camera found")
         val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+        cameraCharacteristics = characteristics
         sensorOrientationDegrees = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        val (minZ, maxZ) = CameraZoomApplier.readZoomRange(characteristics)
+        CameraPreviewHub.updateZoomBounds(minZ, maxZ, activeZoomRatio)
+        activeZoomRatio = activeZoomRatio.coerceIn(minZ, maxZ)
+
         computedMp4RotationDegrees = DeviceOrientationTracker.computeMp4OrientationDegrees(
             sensorOrientation = sensorOrientationDegrees,
             isFrontFacing = lensPreference == CameraLensPreference.FRONT,
@@ -374,17 +397,8 @@ class VideoCapturePipeline(
                             return
                         }
                         captureSession = session
-                        try {
-                            val reqBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                                surfaces.forEach { addTarget(it) }
-                                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
-                                chosenFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-                            }
-                            session.setRepeatingRequest(reqBuilder.build(), null, handler)
-                        } catch (e: Exception) {
-                            onError("Camera capture request failed: ${e.message}")
-                        }
+                        activeSurfaces = surfaces
+                        applyRepeatingRecordRequest(camera, session, surfaces, handler)
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
@@ -401,6 +415,26 @@ class VideoCapturePipeline(
             camera.createCaptureSession(sessionConfig)
         } catch (e: Exception) {
             onError("Camera session error: ${e.message}")
+        }
+    }
+
+    private fun applyRepeatingRecordRequest(
+        camera: CameraDevice,
+        session: CameraCaptureSession,
+        surfaces: List<Surface>,
+        handler: Handler
+    ) {
+        try {
+            val reqBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                surfaces.forEach { addTarget(it) }
+                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                chosenFpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                CameraZoomApplier.applyZoom(this, cameraCharacteristics, activeZoomRatio)
+            }
+            session.setRepeatingRequest(reqBuilder.build(), null, handler)
+        } catch (e: Exception) {
+            onError("Camera capture request failed: ${e.message}")
         }
     }
 
@@ -438,19 +472,32 @@ class VideoCapturePipeline(
 
         var lastError: Exception? = null
         for ((preferredCodecName, mime, label) in candidates) {
-            for (forceVbr in listOf(true, false)) {
+            val targetBitrate = if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) {
+                videoProfile.hevcBitrateBps
+            } else {
+                videoProfile.avcBitrateBps
+            }
+            for (useEfficiencyProfile in listOf(true, false)) {
                 var codec: MediaCodec? = null
                 try {
                     val format = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
                         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                        setInteger(MediaFormat.KEY_BIT_RATE, videoProfile.bitrateBps)
+                        setInteger(MediaFormat.KEY_BIT_RATE, targetBitrate)
                         setInteger(MediaFormat.KEY_FRAME_RATE, videoProfile.targetFps)
                         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
                         if (videoProfile.targetFps <= 15) {
                             setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, videoProfile.targetFps.toFloat())
                         }
-                        if (forceVbr) {
+                        if (useEfficiencyProfile) {
+                            // Low-heat background priority + VBR + Main/High hardware compression profile
                             setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+                            setInteger(MediaFormat.KEY_PRIORITY, 1)
+                            setInteger(MediaFormat.KEY_OPERATING_RATE, videoProfile.targetFps)
+                            if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) {
+                                setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.HEVCProfileMain)
+                            } else {
+                                setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+                            }
                         }
                     }
 
@@ -533,11 +580,19 @@ class VideoCapturePipeline(
 
     private fun chooseBestSize(supported: List<Size>, targetW: Int, targetH: Int): Size {
         if (supported.isEmpty()) return Size(targetW, targetH)
+        // Prefer exact match first (e.g. true 1920x1080, 1280x720, 3840x2160)
+        supported.firstOrNull { it.width == targetW && it.height == targetH }?.let { return it }
+
+        val targetAspect = targetW.toFloat() / targetH.toFloat()
         val maxW = maxOf(targetW, 1920)
-        val maxH = maxOf(targetH, 1088)
+        val maxH = maxOf(targetH, 1080)
+        // Allow % 8 alignment so 1080p (1080 % 8 == 0, unlike % 16!) is NEVER rejected
         return supported
-            .filter { it.width % 16 == 0 && it.height % 16 == 0 && it.width <= maxW && it.height <= maxH }
-            .minByOrNull { abs(it.width - targetW) + abs(it.height - targetH) }
+            .filter { it.width % 8 == 0 && it.height % 8 == 0 && it.width <= maxW && it.height <= maxH }
+            .minByOrNull { s ->
+                val aspectPenalty = abs((s.width.toFloat() / s.height.toFloat()) - targetAspect) * 2000f
+                abs(s.width - targetW) + abs(s.height - targetH) + aspectPenalty.toInt()
+            }
             ?: Size(1280, 720)
     }
 

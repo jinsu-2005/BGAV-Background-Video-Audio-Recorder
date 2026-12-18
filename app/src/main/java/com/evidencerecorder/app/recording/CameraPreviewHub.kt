@@ -7,6 +7,7 @@ package com.evidencerecorder.app.recording
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -15,6 +16,7 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
@@ -30,19 +32,64 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 data class PreviewBufferMetrics(
-    val bufferWidth: Int = 1280,
-    val bufferHeight: Int = 720,
+    val bufferWidth: Int = 1920,
+    val bufferHeight: Int = 1080,
     val sensorOrientation: Int = 90
 )
 
+data class CameraZoomState(
+    val minZoom: Float = 1f,
+    val maxZoom: Float = 4f,
+    val currentZoom: Float = 1f
+)
+
+/**
+ * Shared Camera2 zoom request applier supporting API 30+ `CONTROL_ZOOM_RATIO`
+ * (including ultrawide < 1.0x) and API 29 `SCALER_CROP_REGION` fallback.
+ */
+internal object CameraZoomApplier {
+    fun readZoomRange(characteristics: CameraCharacteristics): Pair<Float, Float> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+            if (range != null) {
+                return range.lower.coerceAtLeast(0.5f) to range.upper.coerceIn(1f, 10f)
+            }
+        }
+        val maxDigital = (characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f)
+            .coerceIn(1f, 8f)
+        return 1f to maxDigital
+    }
+
+    fun applyZoom(
+        builder: CaptureRequest.Builder,
+        characteristics: CameraCharacteristics?,
+        zoomRatio: Float
+    ) {
+        if (characteristics == null) return
+        val (minZ, maxZ) = readZoomRange(characteristics)
+        val clamped = zoomRatio.coerceIn(minZ, maxZ)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, clamped)
+        } else {
+            val activeArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+            val ratio = clamped.coerceAtLeast(1f)
+            val cropW = (activeArray.width() / ratio).toInt().coerceAtLeast(1)
+            val cropH = (activeArray.height() / ratio).toInt().coerceAtLeast(1)
+            val left = (activeArray.width() - cropW) / 2
+            val top = (activeArray.height() - cropH) / 2
+            builder.set(
+                CaptureRequest.SCALER_CROP_REGION,
+                Rect(left, top, left + cropW, top + cropH)
+            )
+        }
+    }
+}
+
 /**
  * Single-owner Camera2 preview & HAL handoff coordinator:
- *  1) Standby live viewfinder preview (before tapping Record)
+ *  1) Standby live viewfinder preview (with live pinch/chip zoom before tapping Record)
  *  2) Active VideoCapturePipeline recording preview (with seamless detach when Hide Preview
  *     is tapped or the app moves to background so hardware MediaCodec never drops frames).
- *
- * Uses `isRecordingTransitionInFlight` + `CameraDevice.StateCallback.onClosed` latches so
- * StandbyPreview and VideoCapturePipeline never collide on the physical Camera2 HAL.
  */
 object CameraPreviewHub {
 
@@ -70,14 +117,34 @@ object CameraPreviewHub {
     private val _bufferMetrics = MutableStateFlow(PreviewBufferMetrics())
     val bufferMetrics: StateFlow<PreviewBufferMetrics> = _bufferMetrics.asStateFlow()
 
+    private val _zoomState = MutableStateFlow(CameraZoomState())
+    val zoomState: StateFlow<CameraZoomState> = _zoomState.asStateFlow()
+
     fun updateBufferMetrics(width: Int, height: Int, sensorOrientation: Int) {
         _bufferMetrics.value = PreviewBufferMetrics(width, height, sensorOrientation)
     }
 
-    /**
-     * Marks a Video recording start transition in flight and synchronously awaits full HAL
-     * `onClosed` release of any active standby preview camera before the foreground service opens Camera2.
-     */
+    fun updateZoomBounds(minZoom: Float, maxZoom: Float, preserveZoom: Float? = null) {
+        val current = preserveZoom ?: _zoomState.value.currentZoom
+        val clamped = current.coerceIn(minZoom, maxZoom)
+        _zoomState.value = CameraZoomState(minZoom = minZoom, maxZoom = maxZoom, currentZoom = clamped)
+    }
+
+    fun setZoomRatio(zoom: Float): Float {
+        val cur = _zoomState.value
+        val clamped = zoom.coerceIn(cur.minZoom, cur.maxZoom)
+        _zoomState.value = cur.copy(currentZoom = clamped)
+        standbyController?.setZoomRatio(clamped)
+        return clamped
+    }
+
+    fun resetZoomToDefault() {
+        val cur = _zoomState.value
+        val target = 1f.coerceIn(cur.minZoom, cur.maxZoom)
+        _zoomState.value = cur.copy(currentZoom = target)
+        standbyController?.setZoomRatio(target)
+    }
+
     fun prepareForRecordingStartSync() {
         isRecordingTransitionInFlight = true
         stopStandbyPreviewSync()
@@ -135,7 +202,8 @@ object CameraPreviewHub {
                 context = context.applicationContext,
                 lens = lens,
                 surfaceTexture = surfaceTexture,
-                targetProfile = targetProfile
+                targetProfile = targetProfile,
+                initialZoomRatio = _zoomState.value.currentZoom
             )
             standbyController = controller
             controller.start()
@@ -152,21 +220,21 @@ object CameraPreviewHub {
     }
 }
 
-/**
- * Lightweight preview-only Camera2 controller used while framing a shot in Video mode BEFORE tapping Record.
- * Releases synchronously and awaits `CameraDevice.StateCallback.onClosed` before VideoCapturePipeline opens.
- */
 private class StandbyCameraPreviewController(
     private val context: Context,
     private val lens: CameraLensPreference,
     private val surfaceTexture: SurfaceTexture,
-    private val targetProfile: VideoQualityProfile
+    private val targetProfile: VideoQualityProfile,
+    initialZoomRatio: Float
 ) {
     @Volatile
     private var closed = false
 
     @Volatile
     private var cameraOpenDispatched = false
+
+    @Volatile
+    private var activeZoomRatio: Float = initialZoomRatio
 
     private val cameraClosedLatch = CountDownLatch(1)
 
@@ -175,6 +243,20 @@ private class StandbyCameraPreviewController(
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var previewSurface: Surface? = null
+    private var cameraChars: CameraCharacteristics? = null
+
+    fun setZoomRatio(zoom: Float) {
+        activeZoomRatio = zoom
+        val h = handler ?: return
+        if (closed) return
+        h.post {
+            if (closed) return@post
+            val cam = cameraDevice ?: return@post
+            val session = captureSession ?: return@post
+            val surf = previewSurface ?: return@post
+            applyRepeatingPreviewRequest(cam, session, surf, h)
+        }
+    }
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -204,15 +286,21 @@ private class StandbyCameraPreviewController(
                 }
 
                 val chars = manager.getCameraCharacteristics(cameraId)
+                cameraChars = chars
                 val orientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                val (minZ, maxZ) = CameraZoomApplier.readZoomRange(chars)
+                CameraPreviewHub.updateZoomBounds(minZ, maxZ, activeZoomRatio)
+                activeZoomRatio = activeZoomRatio.coerceIn(minZ, maxZ)
+
                 val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                 val sizes = map?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
 
                 val desiredW = targetProfile.width.coerceAtMost(1920)
                 val desiredH = targetProfile.height.coerceAtMost(1080)
-                val chosen = sizes
-                    .filter { it.width <= 1920 && it.height <= 1088 }
-                    .minByOrNull { abs(it.width - desiredW) + abs(it.height - desiredH) }
+                val chosen = sizes.firstOrNull { it.width == desiredW && it.height == desiredH }
+                    ?: sizes
+                        .filter { it.width <= 1920 && it.height <= 1080 }
+                        .minByOrNull { abs(it.width - desiredW) + abs(it.height - desiredH) }
                     ?: Size(1280, 720)
 
                 surfaceTexture.setDefaultBufferSize(chosen.width, chosen.height)
@@ -270,21 +358,31 @@ private class StandbyCameraPreviewController(
                             return
                         }
                         captureSession = session
-                        try {
-                            val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                                addTarget(surface)
-                                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
-                            }
-                            session.setRepeatingRequest(req.build(), null, h)
-                        } catch (_: Exception) {
-                        }
+                        applyRepeatingPreviewRequest(camera, session, surface, h)
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) = Unit
                 }
             )
             camera.createCaptureSession(config)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun applyRepeatingPreviewRequest(
+        camera: CameraDevice,
+        session: CameraCaptureSession,
+        surface: Surface,
+        h: Handler
+    ) {
+        try {
+            val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(surface)
+                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                CameraZoomApplier.applyZoom(this, cameraChars, activeZoomRatio)
+            }
+            session.setRepeatingRequest(req.build(), null, h)
         } catch (_: Exception) {
         }
     }

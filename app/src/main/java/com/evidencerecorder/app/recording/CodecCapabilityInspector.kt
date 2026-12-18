@@ -11,10 +11,13 @@ import android.media.MediaFormat
 
 object CodecCapabilityInspector {
 
+    private const val MIME_VIDEO_AV1 = "video/av01"
+
     fun inspect(): EncoderCapabilityReport {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         val hwHevc = findHardwareEncoder(codecs, MediaFormat.MIMETYPE_VIDEO_HEVC)
         val hwAvc = findHardwareEncoder(codecs, MediaFormat.MIMETYPE_VIDEO_AVC)
+        val hwAv1 = findHardwareEncoder(codecs, MIME_VIDEO_AV1)
 
         val preferredMime = when {
             hwHevc != null -> MediaFormat.MIMETYPE_VIDEO_HEVC
@@ -22,9 +25,9 @@ object CodecCapabilityInspector {
             else -> MediaFormat.MIMETYPE_VIDEO_AVC
         }
         val preferredLabel = when {
-            hwHevc != null -> "HEVC / H.265 (Hardware: ${hwHevc.name})"
-            hwAvc != null -> "AVC / H.264 (Hardware: ${hwAvc.name})"
-            else -> "AVC / H.264 (Software fallback)"
+            hwHevc != null -> "HEVC / H.265 (${hwHevc.name})"
+            hwAvc != null -> "H.264 / AVC (${hwAvc.name})"
+            else -> "H.264 (Software fallback)"
         }
 
         return EncoderCapabilityReport(
@@ -32,6 +35,8 @@ object CodecCapabilityInspector {
             hevcEncoderName = hwHevc?.name,
             hasHardwareAvc = hwAvc != null,
             avcEncoderName = hwAvc?.name,
+            hasHardwareAv1 = hwAv1 != null,
+            av1EncoderName = hwAv1?.name,
             preferredVideoMime = preferredMime,
             preferredVideoLabel = preferredLabel
         )

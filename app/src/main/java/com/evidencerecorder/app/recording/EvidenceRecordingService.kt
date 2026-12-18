@@ -60,10 +60,12 @@ class EvidenceRecordingService : Service() {
         const val ACTION_SWITCH_LENS = "com.evidencerecorder.app.action.SWITCH_LENS"
         const val ACTION_TOGGLE_LENS = "com.evidencerecorder.app.action.TOGGLE_LENS"
         const val ACTION_SET_PREVIEW_VISIBLE = "com.evidencerecorder.app.action.SET_PREVIEW_VISIBLE"
+        const val ACTION_SET_ZOOM = "com.evidencerecorder.app.action.SET_ZOOM"
 
         const val EXTRA_CAPTURE_MODE = "extra_capture_mode"
         const val EXTRA_CAMERA_LENS = "extra_camera_lens"
         const val EXTRA_PREVIEW_VISIBLE = "extra_preview_visible"
+        const val EXTRA_ZOOM_RATIO = "extra_zoom_ratio"
 
         private val _liveState = MutableStateFlow(LiveRecordingState())
         val liveState: StateFlow<LiveRecordingState> = _liveState.asStateFlow()
@@ -119,6 +121,16 @@ class EvidenceRecordingService : Service() {
                 Intent(context, EvidenceRecordingService::class.java).apply {
                     action = ACTION_SET_PREVIEW_VISIBLE
                     putExtra(EXTRA_PREVIEW_VISIBLE, visible)
+                }
+            )
+        }
+
+        fun setLiveZoomRatio(context: Context, zoomRatio: Float) {
+            if (!_liveState.value.isRecording) return
+            context.startService(
+                Intent(context, EvidenceRecordingService::class.java).apply {
+                    action = ACTION_SET_ZOOM
+                    putExtra(EXTRA_ZOOM_RATIO, zoomRatio)
                 }
             )
         }
@@ -218,6 +230,10 @@ class EvidenceRecordingService : Service() {
                 val visible = intent.getBooleanExtra(EXTRA_PREVIEW_VISIBLE, true)
                 currentSettings = currentSettings.copy(showVideoPreview = visible)
                 videoPipeline?.setPreviewEnabled(visible)
+            }
+            ACTION_SET_ZOOM -> {
+                val zoom = intent.getFloatExtra(EXTRA_ZOOM_RATIO, 1f)
+                videoPipeline?.setZoomRatio(zoom)
             }
             ACTION_STOP -> {
                 serviceScope.launch { stopSessionInternal() }
@@ -745,8 +761,8 @@ class EvidenceRecordingService : Service() {
             .setWhen(chronometerBaseWallMs)
             .setShowWhen(true)
             .setUsesChronometer(true)
-            .setColor(0xFFDC2626.toInt())
-            .setColorized(true)
+            .setColor(0xFF334155.toInt())
+            .setColorized(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
