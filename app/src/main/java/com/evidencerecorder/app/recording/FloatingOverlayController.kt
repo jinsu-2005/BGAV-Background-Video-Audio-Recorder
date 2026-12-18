@@ -11,10 +11,14 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import androidx.core.content.ContextCompat
+import com.evidencerecorder.app.R
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -527,21 +531,18 @@ class FloatingOverlayController(
         private var pulseProgress: Float = 0f
         private var pulseAnimator: ValueAnimator? = null
 
+        private val appIconDrawable: Drawable? =
+            ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.mutate()
+        private val clipPath = Path()
+
         private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.parseColor("#F00B1120")
-        }
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.5f
             color = Color.parseColor("#DDE2E8F0")
         }
-        private val lensArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            strokeCap = Paint.Cap.ROUND
-            color = Color.parseColor("#38BDF8")
+        private val stopOverlayBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.parseColor("#A6090D16")
         }
         private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -582,40 +583,50 @@ class FloatingOverlayController(
         }
 
         override fun onDraw(canvas: Canvas) {
+            val minSide = minOf(width, height).toFloat()
+            if (minSide <= 0f) return
             val cx = width / 2f
             val cy = height / 2f
-            val radius = (minOf(width, height) / 2f) - 3f
+            val outerPad = (minSide * 0.045f).coerceAtLeast(1.5f)
+            val radius = (minSide / 2f) - outerPad
 
             if (isRecording && animatedEnabled) {
-                haloPaint.color = Color.argb((50 + (pulseProgress * 85).toInt()), 239, 68, 68)
+                haloPaint.color = Color.argb((45 + (pulseProgress * 85).toInt()), 239, 68, 68)
                 canvas.drawCircle(cx, cy, radius, haloPaint)
             }
 
-            val innerR = radius * 0.84f
-            canvas.drawCircle(cx, cy, innerR, bgPaint)
+            val iconR = radius * if (isRecording && animatedEnabled) 0.86f else 0.94f
+            val left = (cx - iconR).toInt()
+            val top = (cy - iconR).toInt()
+            val right = (cx + iconR).toInt()
+            val bottom = (cy + iconR).toInt()
+
+            // Clip & draw the real BGAV Studio App Icon cleanly at any size (28dp..72dp)
+            canvas.save()
+            clipPath.reset()
+            clipPath.addCircle(cx, cy, iconR, Path.Direction.CW)
+            canvas.clipPath(clipPath)
+            appIconDrawable?.setBounds(left, top, right, bottom)
+            appIconDrawable?.draw(canvas)
+
+            if (isRecording) {
+                // Subtle translucent stop glyph over center core so active recording state is unmistakable
+                canvas.drawCircle(cx, cy, iconR * 0.48f, stopOverlayBgPaint)
+                val half = iconR * 0.28f
+                rectBuf.set(cx - half, cy - half, cx + half, cy + half)
+                corePaint.color = Color.parseColor("#FF4D4F")
+                canvas.drawRoundRect(rectBuf, half * 0.34f, half * 0.34f, corePaint)
+            }
+            canvas.restore()
+
+            // Crisp scaled glass rim around the app icon
+            ringPaint.strokeWidth = (minSide * 0.055f).coerceIn(1.8f, 4.5f)
             ringPaint.color = if (isRecording) {
                 Color.parseColor("#FF4D4F")
             } else {
-                Color.parseColor("#DCE2E8F0")
+                Color.parseColor("#88E2E8F0")
             }
-            canvas.drawCircle(cx, cy, innerR, ringPaint)
-
-            if (!isRecording || isVideoMode) {
-                val arcR = innerR * 0.66f
-                rectBuf.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-                lensArcPaint.color = if (isRecording) Color.parseColor("#99FCA5A5") else Color.parseColor("#CC38BDF8")
-                canvas.drawArc(rectBuf, 205f, 75f, false, lensArcPaint)
-            }
-
-            if (isRecording) {
-                val half = innerR * 0.40f
-                rectBuf.set(cx - half, cy - half, cx + half, cy + half)
-                corePaint.color = Color.parseColor("#FF4D4F")
-                canvas.drawRoundRect(rectBuf, half * 0.36f, half * 0.36f, corePaint)
-            } else {
-                corePaint.color = Color.parseColor("#EF4444")
-                canvas.drawCircle(cx, cy, innerR * 0.44f, corePaint)
-            }
+            canvas.drawCircle(cx, cy, iconR, ringPaint)
         }
     }
 }
