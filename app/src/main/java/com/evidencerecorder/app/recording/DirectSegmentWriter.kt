@@ -176,6 +176,12 @@ class DirectSegmentWriter(
                     }
                     target.syncDescriptor()
                 }
+                if (sampleCount > 0L) {
+                    val lastPtsUs = maxOf(lastAudioPtsUs, lastVideoPtsUs).coerceAtLeast(0L)
+                    val frameTailUs = if (expectsVideoTrack) 33_333L else 21_333L
+                    val totalDurationUs = (lastPtsUs + frameTailUs).coerceAtLeast(100_000L)
+                    target.patchDurationUs(totalDurationUs)
+                }
             }
             val direct = target.directFile
             val finalBytes = if (direct != null && direct.exists()) {

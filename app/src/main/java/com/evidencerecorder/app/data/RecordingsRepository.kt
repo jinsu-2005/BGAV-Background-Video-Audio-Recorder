@@ -16,6 +16,7 @@ import android.provider.DocumentsContract
 import android.util.LruCache
 import com.evidencerecorder.app.config.RecorderSettings
 import com.evidencerecorder.app.config.SettingsRepository
+import com.evidencerecorder.app.recording.Mp4DurationPatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -243,7 +244,12 @@ class RecordingsRepository(
                 val mmr = MediaMetadataRetriever()
                 try {
                     bindDataSource(mmr, item)
-                    val dur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    val rawDur = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    val dur = if (rawDur != null && rawDur > 0L) {
+                        rawDur
+                    } else if (item.file.exists() && item.file.canRead()) {
+                        Mp4DurationPatcher.estimateFmp4DurationMs(item.file)
+                    } else null
                     val resBadge = if (item.isVideo) {
                         val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                         val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -380,6 +386,30 @@ class RecordingsRepository(
             refresh()
         }
         ok
+    }
+
+    suspend fun deleteRecordings(items: List<RecordedFileItem>): Int = withContext(Dispatchers.IO) {
+        var deletedCount = 0
+        for (item in items) {
+            val ok = if (item.contentUri != null && !item.file.canWrite()) {
+                runCatching {
+                    DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(item.contentUri))
+                }.getOrDefault(false)
+            } else {
+                val f = item.file
+                val parentMedia = f.parentFile
+                val parentDate = parentMedia?.parentFile
+                val removed = !f.exists() || f.delete()
+                if (removed) {
+                    if (parentMedia != null && parentMedia.listFiles().isNullOrEmpty()) parentMedia.delete()
+                    if (parentDate != null && parentDate.listFiles().isNullOrEmpty()) parentDate.delete()
+                }
+                removed
+            }
+            if (ok) deletedCount++
+        }
+        if (deletedCount > 0) refresh()
+        deletedCount
     }
 
     fun notifyMediaScanner(file: File, mimeType: String) {

@@ -14,6 +14,7 @@ import android.provider.DocumentsContract
 import com.evidencerecorder.app.BuildConfig
 import com.evidencerecorder.app.config.AppBranding
 import com.evidencerecorder.app.config.RecorderSettings
+import com.evidencerecorder.app.recording.Mp4DurationPatcher
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -139,6 +140,7 @@ data class RecordingOutputTarget(
     val isVideo: Boolean,
     val openStream: () -> OutputStream,
     val syncDescriptor: () -> Unit,
+    val patchDurationUs: (Long) -> Unit,
     val deleteOutput: () -> Unit
 ) {
     companion object {
@@ -158,6 +160,9 @@ data class RecordingOutputTarget(
                         activeFos?.fd?.sync()
                     } catch (_: Exception) {
                     }
+                },
+                patchDurationUs = { durationUs ->
+                    Mp4DurationPatcher.patchDurationInPlace(file, durationUs)
                 },
                 deleteOutput = {
                     try {
@@ -308,6 +313,13 @@ class StorageLocationResolver(private val context: Context) {
                         ?: throw IllegalStateException("Could not open custom folder stream")
                 },
                 syncDescriptor = {},
+                patchDurationUs = { durationUs ->
+                    if (mappedFile != null && mappedFile.exists() && mappedFile.canWrite()) {
+                        Mp4DurationPatcher.patchDurationInPlace(mappedFile, durationUs)
+                    } else {
+                        Mp4DurationPatcher.patchDurationInPlace(context, createdUri, durationUs)
+                    }
+                },
                 deleteOutput = {
                     try {
                         DocumentsContract.deleteDocument(resolver, createdUri)
