@@ -17,3 +17,22 @@ A fast, 100% offline native Kotlin + Jetpack Compose Android Audio & Video Recor
   ```
   Users can pick any custom folder via Settings (`OpenDocumentTree`) and reset to the universal default in one tap.
 - **Upright Video Playback & Frame Thumbnails**: Stamps ISO-BMFF `Mp4OrientationData` using live device tilt hysteresis for both Rear and Front Camera2 sensors, paired with a bounded `12 MB` `LruCache` video frame preview gallery and edge-to-edge fullscreen player.
+- **High-Visibility Video Recording (Preview On & Preview Off)**: Live Camera2 viewfinder with crimson tally framing brackets & live audio VU meter, or 1-tap **Preview Off** stealth card that keeps hardware HEVC/H.264 recording active in background or screen-off.
+- **Symmetric Controls & Expanded Qualities**:
+  - Left-side quality selector for **both Audio & Video**, center 120Hz dual-ring shutter, and right-side 3D 180° Rear/Front flip (`CameraRear` / `CameraFront`).
+  - **6 Video Presets**: `480p 8fps`, `720p 8fps`, `720p 30fps`, `1080p 30fps`, `1080p 60fps`, `4K 30fps` (`HEVC / H.265` or `H.264 / AVC`).
+  - **4 Audio Presets**: `24 kbps` Voice Saver, `48 kbps` Standard, `96 kbps` High Clarity, `160 kbps` Studio HD Stereo.
+- **Floating Background Widget & Colorized Chronometer Notification**: Auto-dimming overlay widget (`44–76 dp`) with live timer pill + zero-CPU native Android chronometer notification with `Stop`, `Flip Camera`, and `Audio Only` / `Switch to Video` shade actions.
+- **Guided First-Install Permissions Center**: Interactive onboarding & recovery UI with direct deep-links into Android system Settings whenever runtime dialogs are suppressed.
+
+## Build & Moto G57 Power Continuous QA
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-22"
+
+# Print resolved MAJOR.MINOR versionName and monotonic versionCode
+.\gradlew.bat :app:printVersionInfo
+
+# Run unit tests, assemble APK, audit zero-internet manifest, and run live Moto G57 Power QA
+powershell -ExecutionPolicy Bypass -File .\scripts\moto-qa-workflow.ps1
+```
