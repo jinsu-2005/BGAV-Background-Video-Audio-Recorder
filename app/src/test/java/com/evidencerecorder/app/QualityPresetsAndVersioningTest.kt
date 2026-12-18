@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2025-2026 Jinsu (@jinsu-2005)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.evidencerecorder.app
 
 import com.evidencerecorder.app.config.AppBranding
@@ -73,6 +78,15 @@ class QualityPresetsAndVersioningTest {
             Regex("^\\d+\\.\\d+$").matches(BuildConfig.VERSION_NAME)
         )
         assertTrue("versionCode must be positive", BuildConfig.VERSION_CODE >= 1)
+    }
+
+    @Test
+    fun licensingAndCreatorAttributionInvariantsAreIntact() {
+        assertEquals("GPL-3.0-or-later", AppBranding.LICENSE_SPDX)
+        assertTrue(AppBranding.COPYRIGHT_NOTICE.contains("Jinsu"))
+        assertTrue(AppBranding.COPYRIGHT_NOTICE.contains("@jinsu-2005"))
+        assertTrue(AppBranding.SECTION_7B_ATTRIBUTION_RULE.contains("Jinsu"))
+        assertTrue(AppBranding.TRADEMARK_NOTICE.contains("io.github.jinsu2005.bgav"))
     }
 
     @Test

@@ -1,0 +1,27 @@
+Categories:
+  - Multimedia
+License: GPL-3.0-or-later
+AuthorName: Jinsu
+AuthorEmail: jinsu.j2005@gmail.com
+WebSite: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder
+SourceCode: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder
+IssueTracker: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues
+Changelog: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases
+
+AutoName: BGAV: Background Video Recorder
+
+RepoType: git
+Repo: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder.git
+
+Builds:
+  - versionName: '1.1'
+    versionCode: 162
+    commit: v1.1
+    subdir: app
+    gradle:
+      - foss
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+$
+CurrentVersion: '1.1'
+CurrentVersionCode: 162

@@ -7,8 +7,8 @@ param(
 $ErrorActionPreference = "Continue"
 $env:JAVA_HOME = "C:\Program Files\Java\jdk-22"
 $adb = "C:\Users\jinsu\AppData\Local\Android\Sdk\platform-tools\adb.exe"
-$pkg = "com.evidencerecorder.app"
-$mainActivity = "$pkg/.ui.MainActivity"
+$pkg = "io.github.jinsu2005.bgav"
+$mainActivity = "$pkg/com.evidencerecorder.app.ui.MainActivity"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $reportDir = Join-Path $projectRoot "qa-reports\latest"
 
@@ -38,28 +38,36 @@ if ($verOut -match "versionName:\s*(\d+\.\d+)\s*\|\s*versionCode:\s*(\d+)") {
 # GATE 1: Unit Tests & APK Build
 # ==============================================================================
 if (-not $SkipBuild) {
-    Log-Step "Gate 1: Running unit tests and assembling debug APK"
-    & .\gradlew.bat testDebugUnitTest assembleDebug
+    Log-Step "Gate 1: Running unit tests and assembling FOSS + Play Store debug APKs"
+    & .\gradlew.bat testFossDebugUnitTest testPlaystoreDebugUnitTest assembleFossDebug assemblePlaystoreDebug
     if ($LASTEXITCODE -ne 0) {
-        $failedGates.Add("Gate 1 (Gradle testDebugUnitTest / assembleDebug failed with exit $LASTEXITCODE)")
+        $failedGates.Add("Gate 1 (Gradle unit tests / assembleFossDebug / assemblePlaystoreDebug failed with exit $LASTEXITCODE)")
         throw "Build or unit tests failed."
     }
-    $findings.Add("PASS: Gradle unit tests and debug APK build succeeded.")
+    $findings.Add("PASS: Gradle unit tests and both FOSS + Play Store debug APKs built cleanly.")
 } else {
     $findings.Add("SKIP: Build skipped via -SkipBuild.")
 }
 
 # ==============================================================================
-# GATE 2: Zero-INTERNET Merged Manifest Audit
+# GATE 2: Zero-INTERNET & Dual-Store Storage Policy Manifest Audit
 # ==============================================================================
-Log-Step "Gate 2: Auditing merged APK manifest for zero network permissions"
-$mergedManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\debug\processDebugManifest\AndroidManifest.xml"
-$manifestRaw = Get-Content $mergedManifest -Raw
-if ($manifestRaw -match "android\.permission\.INTERNET" -or $manifestRaw -match "android\.permission\.ACCESS_NETWORK_STATE") {
-    $failedGates.Add("Gate 2 (Network permission leaked into merged manifest!)")
-    throw "FATAL: Network permission detected in merged AndroidManifest.xml!"
+Log-Step "Gate 2: Auditing FOSS & Play Store merged APK manifests"
+$fossManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\fossDebug\processFossDebugManifest\AndroidManifest.xml"
+$playManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\playstoreDebug\processPlaystoreDebugManifest\AndroidManifest.xml"
+
+foreach ($mPath in @($fossManifest, $playManifest)) {
+    $mRaw = Get-Content $mPath -Raw
+    if ($mRaw -match "android\.permission\.INTERNET" -or $mRaw -match "android\.permission\.ACCESS_NETWORK_STATE") {
+        $failedGates.Add("Gate 2 (Network permission leaked into $mPath!)")
+        throw "FATAL: Network permission detected in $mPath!"
+    }
 }
-$findings.Add("PASS: Merged APK manifest has zero INTERNET and zero ACCESS_NETWORK_STATE permissions.")
+if ((Get-Content $playManifest -Raw) -match "android\.permission\.MANAGE_EXTERNAL_STORAGE") {
+    $failedGates.Add("Gate 2 (MANAGE_EXTERNAL_STORAGE leaked into Google Play manifest!)")
+    throw "FATAL: MANAGE_EXTERNAL_STORAGE detected in playstore merged manifest!"
+}
+$findings.Add("PASS: Zero INTERNET/ACCESS_NETWORK_STATE in both flavors; Play Store flavor strips MANAGE_EXTERNAL_STORAGE.")
 
 # ==============================================================================
 # GATE 3: Target Physical Device Selection & Hardware Telemetry
@@ -100,7 +108,7 @@ $prevStayOn = (& $adb -s $TargetSerial shell settings get global stay_on_while_p
 & $adb -s $TargetSerial shell wm dismiss-keyguard | Out-Null
 try {
 
-$apkPath = Join-Path $projectRoot "app\build\outputs\apk\debug\app-debug.apk"
+$apkPath = Join-Path $projectRoot "app\build\outputs\apk\foss\debug\app-foss-debug.apk"
 & $adb -s $TargetSerial install -r $apkPath
 if ($LASTEXITCODE -ne 0) {
     $failedGates.Add("Gate 4 (adb install failed)")
