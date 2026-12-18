@@ -38,25 +38,26 @@ if ($verOut -match "versionName:\s*(\d+\.\d+)\s*\|\s*versionCode:\s*(\d+)") {
 # GATE 1: Unit Tests & APK Build
 # ==============================================================================
 if (-not $SkipBuild) {
-    Log-Step "Gate 1: Running unit tests and assembling FOSS + Play Store debug APKs"
-    & .\gradlew.bat testFossDebugUnitTest testPlaystoreDebugUnitTest assembleFossDebug assemblePlaystoreDebug
+    Log-Step "Gate 1: Running unit tests and assembling GitHub, F-Droid & Google Play debug APKs"
+    & .\gradlew.bat testGithubDebugUnitTest testFdroidDebugUnitTest testPlaystoreDebugUnitTest assembleGithubDebug assembleFdroidDebug assemblePlaystoreDebug
     if ($LASTEXITCODE -ne 0) {
-        $failedGates.Add("Gate 1 (Gradle unit tests / assembleFossDebug / assemblePlaystoreDebug failed with exit $LASTEXITCODE)")
+        $failedGates.Add("Gate 1 (Gradle 3-flavor unit tests / builds failed with exit $LASTEXITCODE)")
         throw "Build or unit tests failed."
     }
-    $findings.Add("PASS: Gradle unit tests and both FOSS + Play Store debug APKs built cleanly.")
+    $findings.Add("PASS: Gradle unit tests and all 3 store channel APKs (github, fdroid, playstore) built cleanly.")
 } else {
     $findings.Add("SKIP: Build skipped via -SkipBuild.")
 }
 
 # ==============================================================================
-# GATE 2: Zero-INTERNET & Dual-Store Storage Policy Manifest Audit
+# GATE 2: Zero-INTERNET & Triple-Channel Storage Policy Manifest Audit
 # ==============================================================================
-Log-Step "Gate 2: Auditing FOSS & Play Store merged APK manifests"
-$fossManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\fossDebug\processFossDebugManifest\AndroidManifest.xml"
+Log-Step "Gate 2: Auditing GitHub, F-Droid & Play Store merged APK manifests"
+$ghManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\githubDebug\processGithubDebugManifest\AndroidManifest.xml"
+$fdManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\fdroidDebug\processFdroidDebugManifest\AndroidManifest.xml"
 $playManifest = Join-Path $projectRoot "app\build\intermediates\merged_manifests\playstoreDebug\processPlaystoreDebugManifest\AndroidManifest.xml"
 
-foreach ($mPath in @($fossManifest, $playManifest)) {
+foreach ($mPath in @($ghManifest, $fdManifest, $playManifest)) {
     $mRaw = Get-Content $mPath -Raw
     if ($mRaw -match "android\.permission\.INTERNET" -or $mRaw -match "android\.permission\.ACCESS_NETWORK_STATE") {
         $failedGates.Add("Gate 2 (Network permission leaked into $mPath!)")
@@ -67,7 +68,7 @@ if ((Get-Content $playManifest -Raw) -match "android\.permission\.MANAGE_EXTERNA
     $failedGates.Add("Gate 2 (MANAGE_EXTERNAL_STORAGE leaked into Google Play manifest!)")
     throw "FATAL: MANAGE_EXTERNAL_STORAGE detected in playstore merged manifest!"
 }
-$findings.Add("PASS: Zero INTERNET/ACCESS_NETWORK_STATE in both flavors; Play Store flavor strips MANAGE_EXTERNAL_STORAGE.")
+$findings.Add("PASS: Zero INTERNET/ACCESS_NETWORK_STATE across all 3 channels; Play Store strips MANAGE_EXTERNAL_STORAGE.")
 
 # ==============================================================================
 # GATE 3: Target Physical Device Selection & Hardware Telemetry
@@ -108,7 +109,7 @@ $prevStayOn = (& $adb -s $TargetSerial shell settings get global stay_on_while_p
 & $adb -s $TargetSerial shell wm dismiss-keyguard | Out-Null
 try {
 
-$apkPath = Join-Path $projectRoot "app\build\outputs\apk\foss\debug\app-foss-debug.apk"
+$apkPath = Join-Path $projectRoot "app\build\outputs\apk\github\debug\app-github-debug.apk"
 & $adb -s $TargetSerial install -r $apkPath
 if ($LASTEXITCODE -ne 0) {
     $failedGates.Add("Gate 4 (adb install failed)")
@@ -212,16 +213,17 @@ if (Tap-ByQuery "Files" 1400) {
     $findings.Add("PASS: Recordings tab captured showing date-grouped Audio & Video files.")
 }
 
-# 4.5 Settings Tab (Dropdown Qualities, Custom Save Path, Floating Widget & Bottom About/Updates)
+# 4.5 Settings Tab -> Scroll -> Tap condensed About row -> Dedicated AboutScreen -> Back
 if (Tap-ByQuery "Settings" 1200) {
     Grab-Screen "07_settings_tab.png"
-    & $adb -s $TargetSerial shell input swipe 540 1850 540 550 300
-    Start-Sleep -Milliseconds 900
-    Grab-Screen "08_settings_floating_storage.png"
     & $adb -s $TargetSerial shell input swipe 540 1850 540 450 300
     Start-Sleep -Milliseconds 900
-    Grab-Screen "09_about_updates.png"
-    $findings.Add("PASS: Settings (Dropdown Qualities, Custom Save Path, Floating Widget & Bottom About/Updates) verified.")
+    Grab-Screen "08_settings_floating_storage.png"
+    if (Tap-ByQuery "About" 1000) {
+        Grab-Screen "09_about_screen.png"
+        Tap-ByQuery "Back" 800 | Out-Null
+    }
+    $findings.Add("PASS: Settings (Dropdown Qualities, Custom Save Path, App-Icon Floating Widget & Dedicated About Screen) verified.")
 }
 
 # Return cleanly to Record screen

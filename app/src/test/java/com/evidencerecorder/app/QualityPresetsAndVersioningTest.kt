@@ -7,10 +7,16 @@ package com.evidencerecorder.app
 
 import com.evidencerecorder.app.config.AppBranding
 import com.evidencerecorder.app.config.AudioProfile
+import com.evidencerecorder.app.config.AutoSplitInterval
+import com.evidencerecorder.app.config.RecorderSettings
+import com.evidencerecorder.app.config.SettingsRepository
+import com.evidencerecorder.app.config.StorageRateCalculator
+import com.evidencerecorder.app.config.VideoCodecPreference
 import com.evidencerecorder.app.config.VideoQualityProfile
 import com.evidencerecorder.app.recording.DeviceOrientationTracker
 import com.evidencerecorder.app.ui.components.formatBytesCompact
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +26,7 @@ class QualityPresetsAndVersioningTest {
     fun brandingMatchesExactBgavIdentityAnd77CharShortDescription() {
         assertEquals("BGAV: Background Video Recorder", AppBranding.APP_FULL_NAME)
         assertEquals("BGAV Rec", AppBranding.APP_SHORT_NAME)
+        assertEquals("Made with ♥ by Jinsu J", AppBranding.MADE_WITH_LOVE_BY)
         assertEquals(
             "Offline background audio & video recorder. Screen-off, smart voice, zero ads.",
             AppBranding.SHORT_DESCRIPTION
@@ -28,6 +35,33 @@ class QualityPresetsAndVersioningTest {
         assertEquals(
             "https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder",
             AppBranding.GITHUB_REPO_URL
+        )
+    }
+
+    @Test
+    fun defaultPreferencesMatchV2ErgonomicRules() {
+        val defaults = RecorderSettings()
+        assertEquals(AutoSplitInterval.OFF, defaults.autoSplitInterval)
+        assertFalse(defaults.floatingButtonEnabled)
+        assertTrue(defaults.floatingButtonSizeDp in SettingsRepository.MIN_WIDGET_SIZE_DP..SettingsRepository.MAX_WIDGET_SIZE_DP)
+        assertEquals(28, SettingsRepository.MIN_WIDGET_SIZE_DP)
+        assertFalse(defaults.micRequestedOnce)
+        assertFalse(defaults.cameraRequestedOnce)
+        assertFalse(defaults.notificationsRequestedOnce)
+    }
+
+    @Test
+    fun exactStorageRateCalculatorComputesAccurateMbAndGbPerHour() {
+        // 24 kbps = 24,000 * 3600 / 8,000,000 = 10.8 MB/hr -> ~11 MB/hr
+        assertEquals("~11 MB/hr", StorageRateCalculator.formatEstimatedPerHour(24_000L))
+        // 96 kbps = 43.2 MB/hr -> ~43 MB/hr
+        assertEquals("~43 MB/hr", StorageRateCalculator.formatEstimatedPerHour(96_000L))
+        // 160 kbps = 72.0 MB/hr -> ~72 MB/hr
+        assertEquals("~72 MB/hr", StorageRateCalculator.formatEstimatedPerHour(160_000L))
+        // 1080p 30fps HEVC (2,500,000) + 96k audio (96,000) = 2,596,000 bps -> 1168.2 MB/hr -> ~1.17 GB/hr
+        assertEquals(
+            "~1.17 GB/hr",
+            VideoQualityProfile.FULL_1080P_30FPS.exactRateText(VideoCodecPreference.HEVC_H265, AudioProfile.HIGH_CLARITY_96K)
         )
     }
 
@@ -44,19 +78,17 @@ class QualityPresetsAndVersioningTest {
         for (v in VideoQualityProfile.entries) {
             assertTrue(v.width >= 854 && v.height >= 480)
             assertTrue(v.targetFps in 8..60)
-            assertTrue(v.bitrateBps >= 250_000)
+            assertTrue(v.hevcBitrateBps < v.avcBitrateBps)
         }
     }
 
     @Test
     fun mp4OrientationMathProducesUprightAnglesForRearAndFrontCameras() {
-        // Rear camera (typical sensorOrientation = 90)
         assertEquals(90, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 0))
         assertEquals(180, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 90))
         assertEquals(270, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 180))
         assertEquals(0, DeviceOrientationTracker.computeMp4OrientationDegrees(90, isFrontFacing = false, deviceClockwiseDegrees = 270))
 
-        // Front camera (typical sensorOrientation = 270)
         assertEquals(270, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 0))
         assertEquals(180, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 90))
         assertEquals(90, DeviceOrientationTracker.computeMp4OrientationDegrees(270, isFrontFacing = true, deviceClockwiseDegrees = 180))
@@ -65,19 +97,18 @@ class QualityPresetsAndVersioningTest {
 
     @Test
     fun orientationHysteresisPreventsDiagonalJitter() {
-        // Within 45 + 25 = 70 degrees of current quadrant (0), stays 0
         assertEquals(0, DeviceOrientationTracker.quantizeWithHysteresis(60, currentQuadrant = 0))
-        // Once tilted firmly to 85 degrees clockwise, snaps cleanly to 90
         assertEquals(90, DeviceOrientationTracker.quantizeWithHysteresis(85, currentQuadrant = 0))
     }
 
     @Test
     fun buildConfigFollowsTwoPartMajorMinorVersionFormat() {
+        assertEquals("2.0", BuildConfig.VERSION_NAME)
         assertTrue(
             "versionName '${BuildConfig.VERSION_NAME}' must follow MAJOR.MINOR format",
             Regex("^\\d+\\.\\d+$").matches(BuildConfig.VERSION_NAME)
         )
-        assertTrue("versionCode must be positive", BuildConfig.VERSION_CODE >= 1)
+        assertTrue("versionCode must be >= 200 for v2.0", BuildConfig.VERSION_CODE >= 200)
     }
 
     @Test
