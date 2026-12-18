@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Build, Unit Tests, Zero-Internet & Attribution Gates
+    name: Build 3 Flavors, Unit Tests, Zero-Internet & Attribution Gates
     runs-on: ubuntu-latest
 
     steps:
@@ -42,29 +42,39 @@ jobs:
           grep -q "Jinsu" AUTHORS.md
           grep -q "@jinsu-2005" app/src/main/java/com/evidencerecorder/app/config/AppBranding.kt
 
-      - name: Gate 2 — Run Unit Tests & Assemble FOSS + Play Store APKs
-        run: ./gradlew testFossDebugUnitTest testPlaystoreDebugUnitTest assembleFossDebug assemblePlaystoreDebug
+      - name: Gate 2 — Unit Tests & Assemble GitHub, F-Droid & Google Play Flavors
+        run: >-
+          ./gradlew
+          testGithubDebugUnitTest
+          testFdroidDebugUnitTest
+          testPlaystoreDebugUnitTest
+          assembleGithubDebug
+          assembleFdroidDebug
+          assemblePlaystoreDebug
 
-      - name: Gate 3 — Audit Zero-Internet & Play Store Storage Manifest Policies
+      - name: Gate 3 — Audit Zero-Internet & Per-Store Manifest Policies
         run: |
-          FOSS_MANIFEST="app/build/intermediates/merged_manifests/fossDebug/processFossDebugManifest/AndroidManifest.xml"
-          PLAY_MANIFEST="app/build/intermediates/merged_manifests/playstoreDebug/processPlaystoreDebugManifest/AndroidManifest.xml"
+          GH_MANIFEST="app/build/intermediates/merged_manifests/githubDebug/processGithubDebugManifest/AndroidManifest.xml"
+          FD_MANIFEST="app/build/intermediates/merged_manifests/fdroidDebug/processFdroidDebugManifest/AndroidManifest.xml"
+          PS_MANIFEST="app/build/intermediates/merged_manifests/playstoreDebug/processPlaystoreDebugManifest/AndroidManifest.xml"
 
-          for M in "$FOSS_MANIFEST" "$PLAY_MANIFEST"; do
+          for M in "$GH_MANIFEST" "$FD_MANIFEST" "$PS_MANIFEST"; do
             if grep -Eq "android\.permission\.INTERNET|android\.permission\.ACCESS_NETWORK_STATE" "$M"; then
               echo "FATAL: Network permission detected in $M!"
               exit 1
             fi
           done
 
-          if ! grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$FOSS_MANIFEST"; then
-            echo "FATAL: FOSS flavor should include MANAGE_EXTERNAL_STORAGE for direct root folder!"
-            exit 1
-          fi
+          for M in "$GH_MANIFEST" "$FD_MANIFEST"; do
+            if ! grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$M"; then
+              echo "FATAL: $M should include MANAGE_EXTERNAL_STORAGE for direct BGAV Recorder folder!"
+              exit 1
+            fi
+          done
 
-          if grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$PLAY_MANIFEST"; then
+          if grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$PS_MANIFEST"; then
             echo "FATAL: Google Play flavor must NOT include MANAGE_EXTERNAL_STORAGE!"
             exit 1
           fi
 
-          echo "PASS: Both FOSS and Play Store merged manifests passed zero-internet and store policy audits."
+          echo "PASS: All 3 store flavors (github, fdroid, playstore) passed zero-internet and policy audits."

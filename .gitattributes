@@ -1,0 +1,10 @@
+# Ensure GitHub Linguist accurately highlights Kotlin source code in the repository Languages bar
+*.kt linguist-detectable=true
+*.kts linguist-detectable=true
+docs/** linguist-documentation
+fastlane/** linguist-documentation
+scripts/** linguist-vendored
+gradle/wrapper/** linguist-vendored
+gradlew linguist-vendored
+gradlew.bat linguist-vendored
+*.md linguist-documentation
