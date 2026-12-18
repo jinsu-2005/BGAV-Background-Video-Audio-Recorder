@@ -21,7 +21,7 @@ Builds:
     gradle:
       - fdroid
 
-AutoUpdateMode: Version
+AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+$
 UpdateCheckData: gradle/libs.versions.toml|appVersionCode\s*=\s*"(\d+)"|.|appVersionName\s*=\s*"([^"]+)"
 CurrentVersion: '2.0'
