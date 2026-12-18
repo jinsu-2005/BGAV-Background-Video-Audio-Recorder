@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2025-2026 Jinsu (@jinsu-2005)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.evidencerecorder.app.data
 
 import android.content.ContentResolver
@@ -6,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import com.evidencerecorder.app.BuildConfig
 import com.evidencerecorder.app.config.AppBranding
 import com.evidencerecorder.app.config.RecorderSettings
 import java.io.File
@@ -167,6 +173,7 @@ data class RecordingOutputTarget(
 class StorageLocationResolver(private val context: Context) {
 
     fun hasAllFilesAccess(): Boolean {
+        if (!BuildConfig.ALLOW_ALL_FILES_ACCESS) return false
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {

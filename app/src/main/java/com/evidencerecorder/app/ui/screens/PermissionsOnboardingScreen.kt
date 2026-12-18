@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 2025-2026 Jinsu (@jinsu-2005)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.evidencerecorder.app.ui.screens
 
 import android.Manifest
@@ -54,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.evidencerecorder.app.BuildConfig
 import com.evidencerecorder.app.ui.components.BgavDualCaptureGlyph
 import com.evidencerecorder.app.ui.theme.AppTheme
 
@@ -227,7 +233,15 @@ fun PermissionsOnboardingSheetContent(
             )
     }
 
-    val readyCount = listOf(micGranted, camGranted, notifGranted, hasAllFiles, batteryGranted).count { it }
+    val showAllFilesRow = BuildConfig.ALLOW_ALL_FILES_ACCESS
+    val totalCoreChecks = if (showAllFilesRow) 5 else 4
+    val readyCount = buildList {
+        add(micGranted)
+        add(camGranted)
+        add(notifGranted)
+        if (showAllFilesRow) add(hasAllFiles)
+        add(batteryGranted)
+    }.count { it }
 
     Column(
         modifier = Modifier
@@ -262,7 +276,7 @@ fun PermissionsOnboardingSheetContent(
                     color = colors.onSurface
                 )
                 Text(
-                    text = "$readyCount of 5 core & background checks ready",
+                    text = "$readyCount of $totalCoreChecks core & background checks ready",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (micGranted && camGranted) semantics.verifiedGreen else colors.onSurfaceVariant
                 )
@@ -398,16 +412,18 @@ fun PermissionsOnboardingSheetContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                PermissionCheckRow(
-                    icon = Icons.Rounded.Folder,
-                    title = "Direct BGAV Recorder Folder",
-                    badge = "Storage",
-                    granted = hasAllFiles,
-                    opensSettings = true,
-                    actionLabel = "Enable",
-                    onAction = { PermissionNavigationHelper.openAllFilesAccessSettings(context) }
-                )
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                if (showAllFilesRow) {
+                    PermissionCheckRow(
+                        icon = Icons.Rounded.Folder,
+                        title = "Direct BGAV Recorder Folder",
+                        badge = "Storage",
+                        granted = hasAllFiles,
+                        opensSettings = true,
+                        actionLabel = "Enable",
+                        onAction = { PermissionNavigationHelper.openAllFilesAccessSettings(context) }
+                    )
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                }
                 PermissionCheckRow(
                     icon = Icons.Rounded.BatteryChargingFull,
                     title = "Unrestricted Screen-Off Battery",

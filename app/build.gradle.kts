@@ -45,13 +45,33 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.evidencerecorder.app"
+        applicationId = "io.github.jinsu2005.bgav"
         minSdk = 29
         targetSdk = 36
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("foss") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "true")
+            buildConfigField("String", "DIST_CHANNEL", "\"FOSS / F-Droid\"")
+        }
+        create("playstore") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "false")
+            buildConfigField("String", "DIST_CHANNEL", "\"Google Play\"")
+        }
+    }
+
+    dependenciesInfo {
+        // Required by F-Droid reproducible FOSS builds: omit encrypted Google Play dependency blob
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildTypes {

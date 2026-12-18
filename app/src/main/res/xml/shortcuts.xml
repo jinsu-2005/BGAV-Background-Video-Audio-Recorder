@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_video_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.evidencerecorder.app"
+            android:targetPackage="io.github.jinsu2005.bgav"
             android:targetClass="com.evidencerecorder.app.ui.MainActivity">
             <extra
                 android:name="bgav_shortcut_action"
@@ -24,7 +24,7 @@
         android:shortcutLongLabel="@string/shortcut_audio_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.evidencerecorder.app"
+            android:targetPackage="io.github.jinsu2005.bgav"
             android:targetClass="com.evidencerecorder.app.ui.MainActivity">
             <extra
                 android:name="bgav_shortcut_action"
@@ -40,7 +40,7 @@
         android:shortcutLongLabel="@string/shortcut_files_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.evidencerecorder.app"
+            android:targetPackage="io.github.jinsu2005.bgav"
             android:targetClass="com.evidencerecorder.app.ui.MainActivity">
             <extra
                 android:name="bgav_shortcut_action"
