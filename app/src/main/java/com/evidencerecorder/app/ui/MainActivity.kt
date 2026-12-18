@@ -6,7 +6,6 @@
 package com.evidencerecorder.app.ui
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -14,6 +13,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,7 +23,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +98,7 @@ import com.evidencerecorder.app.recording.LiveRecordingState
 import com.evidencerecorder.app.ui.components.BgavDualCaptureGlyph
 import com.evidencerecorder.app.ui.components.formatDurationClock
 import com.evidencerecorder.app.ui.components.tactileClick
+import com.evidencerecorder.app.ui.screens.AboutScreen
 import com.evidencerecorder.app.ui.screens.PermissionNavigationHelper
 import com.evidencerecorder.app.ui.screens.PermissionsOnboardingSheetContent
 import com.evidencerecorder.app.ui.screens.RecordDashboardScreen
@@ -184,21 +189,26 @@ private fun RecorderMainShell(
 
     var permissionRefreshKey by remember { mutableIntStateOf(0) }
     var showSetupSheet by remember { mutableStateOf(false) }
+    var showAboutScreen by remember { mutableStateOf(false) }
     var blockedPermPrompt by remember { mutableStateOf<String?>(null) }
 
     var pendingStartMode by remember { mutableStateOf<CaptureMode?>(null) }
     var pendingSwitchMode by remember { mutableStateOf<CaptureMode?>(null) }
+    var lastRequestedPerms by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    BackHandler(enabled = showAboutScreen) {
+        showAboutScreen = false
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionRefreshKey++
         viewModel.refreshRecordings()
     }
 
-    // Show guided first-install permissions setup only if core Mic or Camera isn't granted yet
-    LaunchedEffect(settings.onboardingDismissed, permissionRefreshKey) {
+    // Show onboarding ONLY ONCE on a brand-new install when Microphone isn't granted yet
+    LaunchedEffect(settings.onboardingDismissed) {
         val micOk = PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
-        val camOk = PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.CAMERA)
-        if (!settings.onboardingDismissed && (!micOk || !camOk)) {
+        if (!settings.onboardingDismissed && !micOk) {
             showSetupSheet = true
         }
     }
@@ -206,8 +216,11 @@ private fun RecorderMainShell(
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        viewModel.markCorePermissionsRequested()
+        // Record ONLY the exact permissions that were actually requested (never falsely flagging untouched ones!)
+        val requestedNow = results.keys.ifEmpty { lastRequestedPerms.toSet() }
+        viewModel.markPermissionsRequested(requestedNow)
         permissionRefreshKey++
+
         val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
             PermissionNavigationHelper.hasRuntimePermission(context, Manifest.permission.RECORD_AUDIO)
         val camGranted = results[Manifest.permission.CAMERA] == true ||
@@ -217,13 +230,13 @@ private fun RecorderMainShell(
             pendingStartMode = null
             if (!micGranted) {
                 if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.RECORD_AUDIO, true)) {
-                    blockedPermPrompt = "Microphone access is turned off for BGAV Rec. Enable Microphone in App Settings to start recording."
+                    blockedPermPrompt = "Microphone access is disabled in Android Settings. Enable Microphone to start recording."
                 } else {
                     viewModel.postUiMessage("Microphone permission required")
                 }
             } else if (mode.usesCamera && !camGranted) {
                 if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.CAMERA, true)) {
-                    blockedPermPrompt = "Camera access is turned off for BGAV Rec. Enable Camera in App Settings to record video."
+                    blockedPermPrompt = "Camera access is disabled in Android Settings. Enable Camera to record video."
                 } else {
                     viewModel.postUiMessage("Camera permission required for video")
                 }
@@ -237,11 +250,16 @@ private fun RecorderMainShell(
             if (camGranted) {
                 viewModel.selectMode(mode)
             } else if (PermissionNavigationHelper.isRuntimeDialogSuppressed(context, Manifest.permission.CAMERA, true)) {
-                blockedPermPrompt = "Camera access is turned off for BGAV Rec. Enable Camera in App Settings to use Video mode."
+                blockedPermPrompt = "Camera access is disabled in Android Settings. Enable Camera to use Video mode."
             } else {
                 viewModel.postUiMessage("Camera permission required for video")
             }
         }
+    }
+
+    fun launchPermissions(perms: Array<String>) {
+        lastRequestedPerms = perms.toList()
+        permissionsLauncher.launch(perms)
     }
 
     fun requestStartWithPermissions(mode: CaptureMode) {
@@ -251,7 +269,7 @@ private fun RecorderMainShell(
         if (micMissing && PermissionNavigationHelper.isRuntimeDialogSuppressed(
                 context,
                 Manifest.permission.RECORD_AUDIO,
-                settings.corePermissionsRequestedOnce
+                settings.micRequestedOnce
             )
         ) {
             blockedPermPrompt = "Microphone permission is blocked. Open App Settings -> Permissions -> Microphone and select Allow."
@@ -260,7 +278,7 @@ private fun RecorderMainShell(
         if (camMissing && PermissionNavigationHelper.isRuntimeDialogSuppressed(
                 context,
                 Manifest.permission.CAMERA,
-                settings.corePermissionsRequestedOnce
+                settings.cameraRequestedOnce
             )
         ) {
             blockedPermPrompt = "Camera permission is blocked. Open App Settings -> Permissions -> Camera and select Allow."
@@ -275,7 +293,7 @@ private fun RecorderMainShell(
                 !PermissionNavigationHelper.isRuntimeDialogSuppressed(
                     context,
                     Manifest.permission.POST_NOTIFICATIONS,
-                    settings.corePermissionsRequestedOnce
+                    settings.notificationsRequestedOnce
                 )
             ) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
@@ -285,7 +303,7 @@ private fun RecorderMainShell(
             viewModel.startRecording(mode)
         } else {
             pendingStartMode = mode
-            permissionsLauncher.launch(needed.toTypedArray())
+            launchPermissions(needed.toTypedArray())
         }
     }
 
@@ -295,19 +313,21 @@ private fun RecorderMainShell(
         } else if (PermissionNavigationHelper.isRuntimeDialogSuppressed(
                 context,
                 Manifest.permission.CAMERA,
-                settings.corePermissionsRequestedOnce
+                settings.cameraRequestedOnce
             )
         ) {
             blockedPermPrompt = "Camera permission is blocked. Open App Settings -> Permissions -> Camera and select Allow."
         } else {
+            // Directly invoke native OS Camera permission prompt right on tap!
             pendingSwitchMode = mode
-            permissionsLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+            launchPermissions(arrayOf(Manifest.permission.CAMERA))
         }
     }
 
     LaunchedEffect(pendingExternalAction) {
         val action = pendingExternalAction ?: return@LaunchedEffect
         onExternalActionConsumed()
+        showAboutScreen = false
         when (action) {
             "start_video" -> {
                 pagerState.animateScrollToPage(0)
@@ -341,65 +361,80 @@ private fun RecorderMainShell(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-            ) {
-                AnimatedVisibility(
-                    visible = liveState.isRecording && pagerState.currentPage != 0,
-                    enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
                 ) {
-                    FloatingMiniRecorderBar(
-                        liveState = liveState,
-                        onReturnToRecord = { scope.launch { pagerState.animateScrollToPage(0) } },
-                        onStop = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            viewModel.stopRecording()
+                    AnimatedVisibility(
+                        visible = liveState.isRecording && pagerState.currentPage != 0,
+                        enter = slideInVertically { it } + fadeIn(),
+                        exit = slideOutVertically { it } + fadeOut()
+                    ) {
+                        FloatingMiniRecorderBar(
+                            liveState = liveState,
+                            onReturnToRecord = { scope.launch { pagerState.animateScrollToPage(0) } },
+                            onStop = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.stopRecording()
+                            }
+                        )
+                    }
+
+                    BgavGlassBottomDock(
+                        currentPage = pagerState.currentPage,
+                        isRecordingOffPage = liveState.isRecording && pagerState.currentPage != 0,
+                        onSelectPage = { target ->
+                            if (pagerState.currentPage != target) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { pagerState.animateScrollToPage(target) }
+                            }
                         }
                     )
                 }
-
-                BgavFloatingBottomDock(
-                    currentPage = pagerState.currentPage,
-                    isRecordingOffPage = liveState.isRecording && pagerState.currentPage != 0,
-                    onSelectPage = { target ->
-                        if (pagerState.currentPage != target) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            scope.launch { pagerState.animateScrollToPage(target) }
-                        }
-                    }
-                )
+            }
+        ) { innerPadding ->
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) { page ->
+                when (page) {
+                    0 -> RecordDashboardScreen(
+                        viewModel = viewModel,
+                        isPageActive = pagerState.currentPage == 0 && !showAboutScreen,
+                        onRequestStart = { mode -> requestStartWithPermissions(mode) },
+                        onRequestModeSwitch = { mode -> requestModeSwitchWithPermissions(mode) },
+                        onOpenFiles = { scope.launch { pagerState.animateScrollToPage(1) } }
+                    )
+                    1 -> RecordingsScreen(viewModel = viewModel)
+                    else -> SettingsScreen(
+                        viewModel = viewModel,
+                        permissionRefreshKey = permissionRefreshKey,
+                        onOpenPermissionsSheet = { showSetupSheet = true },
+                        onOpenAboutScreen = { showAboutScreen = true }
+                    )
+                }
             }
         }
-    ) { innerPadding ->
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) { page ->
-            when (page) {
-                0 -> RecordDashboardScreen(
-                    viewModel = viewModel,
-                    isPageActive = pagerState.currentPage == 0,
-                    onRequestStart = { mode -> requestStartWithPermissions(mode) },
-                    onRequestModeSwitch = { mode -> requestModeSwitchWithPermissions(mode) },
-                    onOpenFiles = { scope.launch { pagerState.animateScrollToPage(1) } }
-                )
-                1 -> RecordingsScreen(viewModel = viewModel)
-                else -> SettingsScreen(
-                    viewModel = viewModel,
-                    permissionRefreshKey = permissionRefreshKey,
-                    onOpenPermissionsSheet = { showSetupSheet = true }
-                )
-            }
+
+        // Dedicated full-screen About overlay with smooth slide animation & Back button
+        AnimatedVisibility(
+            visible = showAboutScreen,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut()
+        ) {
+            AboutScreen(
+                viewModel = viewModel,
+                onBack = { showAboutScreen = false }
+            )
         }
     }
 
@@ -417,10 +452,8 @@ private fun RecorderMainShell(
                 context = context,
                 refreshKey = permissionRefreshKey,
                 hasAllFiles = viewModel.hasAllFilesAccess(),
-                coreRequestedOnceBefore = settings.corePermissionsRequestedOnce,
-                onRequestSingleOrBatchPerm = { perms ->
-                    permissionsLauncher.launch(perms)
-                },
+                settings = settings,
+                onRequestSingleOrBatchPerm = { perms -> launchPermissions(perms) },
                 onContinue = {
                     showSetupSheet = false
                     viewModel.dismissOnboarding()
@@ -452,32 +485,45 @@ private fun RecorderMainShell(
 }
 
 @Composable
-private fun BgavFloatingBottomDock(
+private fun BgavGlassBottomDock(
     currentPage: Int,
     isRecordingOffPage: Boolean,
     onSelectPage: (Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
+    val dockShape = RoundedCornerShape(30.dp)
+    val glassBorder = Brush.verticalGradient(
+        listOf(semantics.glassBorderTop, semantics.glassBorderBottom)
+    )
+    val glassFill = Brush.verticalGradient(
+        listOf(
+            semantics.glassSurfaceElevated,
+            semantics.glassSurface
+        )
+    )
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(28.dp)),
-        color = colors.surfaceContainer,
-        shape = RoundedCornerShape(28.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp
+            .shadow(
+                elevation = 14.dp,
+                shape = dockShape,
+                ambientColor = Color.Black.copy(alpha = 0.25f),
+                spotColor = colors.primary.copy(alpha = 0.18f)
+            )
+            .clip(dockShape)
+            .background(glassFill)
+            .border(1.1.dp, glassBorder, dockShape)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 7.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Tab 0: Record (Dual Audio + Video Icon)
             DockTabPill(
                 selected = currentPage == 0,
                 label = "Record",
@@ -500,7 +546,6 @@ private fun BgavFloatingBottomDock(
                 }
             }
 
-            // Tab 1: Files
             DockTabPill(
                 selected = currentPage == 1,
                 label = "Files",
@@ -516,7 +561,6 @@ private fun BgavFloatingBottomDock(
                 )
             }
 
-            // Tab 2: Settings (includes About at bottom)
             DockTabPill(
                 selected = currentPage == 2,
                 label = "Settings",
@@ -545,24 +589,30 @@ private fun DockTabPill(
     iconContent: @Composable (Color) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantics = AppTheme.semanticColors
     val pillBg by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.88f) else Color.Transparent,
         label = "dockPillBg"
     )
     val pillFg by animateColorAsState(
         targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
         label = "dockPillFg"
     )
+    val shape = RoundedCornerShape(23.dp)
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(shape)
             .background(pillBg)
+            .then(
+                if (selected) Modifier.border(0.8.dp, semantics.glassBorderTop, shape)
+                else Modifier
+            )
             .semantics {
                 contentDescription = contentDesc
                 role = Role.Tab
             }
-            .tactileClick(pressedScale = 0.95f, onClick = onClick)
+            .tactileClick(pressedScale = 0.94f, onClick = onClick)
             .padding(vertical = 11.dp, horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
@@ -585,11 +635,14 @@ private fun FloatingMiniRecorderBar(
     onStop: () -> Unit
 ) {
     val semantics = AppTheme.semanticColors
+    val barShape = RoundedCornerShape(22.dp)
+    val glassBorder = Brush.verticalGradient(listOf(semantics.glassBorderTop, semantics.glassBorderBottom))
+
     var nowElapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(liveState.isRecording) {
+    LaunchedEffect(liveState.isRecording, liveState.sessionStartedElapsedMs) {
         while (liveState.isRecording) {
             nowElapsed = SystemClock.elapsedRealtime()
-            delay(500L)
+            delay(250L)
         }
     }
     val elapsedSec = if (liveState.sessionStartedElapsedMs > 0L) {
@@ -600,11 +653,12 @@ private fun FloatingMiniRecorderBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .shadow(10.dp, barShape, ambientColor = Color.Black.copy(alpha = 0.2f))
+            .clip(barShape)
+            .border(1.dp, glassBorder, barShape)
             .clickable(onClick = onReturnToRecord),
-        color = semantics.recordRedContainer,
-        shape = RoundedCornerShape(20.dp),
-        tonalElevation = 2.dp
+        color = semantics.recordRedContainer.copy(alpha = 0.92f),
+        shape = barShape
     ) {
         Row(
             modifier = Modifier

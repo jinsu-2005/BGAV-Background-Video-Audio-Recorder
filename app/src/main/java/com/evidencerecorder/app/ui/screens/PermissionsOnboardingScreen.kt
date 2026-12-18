@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.evidencerecorder.app.BuildConfig
+import com.evidencerecorder.app.config.RecorderSettings
 import com.evidencerecorder.app.ui.components.BgavDualCaptureGlyph
 import com.evidencerecorder.app.ui.theme.AppTheme
 
@@ -78,16 +78,17 @@ object PermissionNavigationHelper {
     }
 
     /**
-     * Detects when Android 11–17 has suppressed the runtime dialog ("Don't ask again" / two denials)
-     * so we can route the user straight into System Settings instead of silently no-oping.
+     * Accurately detects per-permission suppression ONLY after THAT SPECIFIC permission
+     * was already requested once before (fixing false redirects to Settings when users tap
+     * Microphone first and Camera individually afterward).
      */
     fun isRuntimeDialogSuppressed(
         context: Context,
         permission: String,
-        requestedOnceBefore: Boolean
+        thisPermissionRequestedBefore: Boolean
     ): Boolean {
         if (hasRuntimePermission(context, permission)) return false
-        if (!requestedOnceBefore) return false
+        if (!thisPermissionRequestedBefore) return false
         val activity = findActivity(context) ?: return false
         return !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
     }
@@ -176,17 +177,12 @@ object PermissionNavigationHelper {
     }
 }
 
-/**
- * Guided first-install & on-demand Permissions Center UI.
- * Clearly separates Core Recording permissions from Background & Storage enhancements,
- * automatically routing blocked permissions directly into Android System Settings.
- */
 @Composable
 fun PermissionsOnboardingSheetContent(
     context: Context,
     refreshKey: Int,
     hasAllFiles: Boolean,
-    coreRequestedOnceBefore: Boolean,
+    settings: RecorderSettings,
     onRequestSingleOrBatchPerm: (Array<String>) -> Unit,
     onContinue: () -> Unit
 ) {
@@ -210,26 +206,26 @@ fun PermissionsOnboardingSheetContent(
         Settings.canDrawOverlays(context)
     }
 
-    val micBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+    val micBlocked = remember(refreshKey, settings.micRequestedOnce) {
         PermissionNavigationHelper.isRuntimeDialogSuppressed(
             context,
             Manifest.permission.RECORD_AUDIO,
-            coreRequestedOnceBefore
+            settings.micRequestedOnce
         )
     }
-    val camBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+    val camBlocked = remember(refreshKey, settings.cameraRequestedOnce) {
         PermissionNavigationHelper.isRuntimeDialogSuppressed(
             context,
             Manifest.permission.CAMERA,
-            coreRequestedOnceBefore
+            settings.cameraRequestedOnce
         )
     }
-    val notifBlocked = remember(refreshKey, coreRequestedOnceBefore) {
+    val notifBlocked = remember(refreshKey, settings.notificationsRequestedOnce) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             PermissionNavigationHelper.isRuntimeDialogSuppressed(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
-                coreRequestedOnceBefore
+                settings.notificationsRequestedOnce
             )
     }
 
@@ -250,7 +246,6 @@ fun PermissionsOnboardingSheetContent(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header Banner
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -271,21 +266,28 @@ fun PermissionsOnboardingSheetContent(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "BGAV Permissions Setup",
+                    text = "BGAV Permissions",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.onSurface
                 )
                 Text(
-                    text = "$readyCount of $totalCoreChecks core & background checks ready",
+                    text = "$readyCount of $totalCoreChecks ready",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (micGranted && camGranted) semantics.verifiedGreen else colors.onSurfaceVariant
                 )
             }
         }
 
-        // One-tap batch grant banner if neither Mic nor Camera has been granted yet
         if (!micGranted || !camGranted || !notifGranted) {
-            val allSuppressed = (!micGranted && micBlocked) && (!camGranted && camBlocked)
+            val requestableBatch = buildList {
+                if (!micGranted && !micBlocked) add(Manifest.permission.RECORD_AUDIO)
+                if (!camGranted && !camBlocked) add(Manifest.permission.CAMERA)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted && !notifBlocked) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            val mustUseSettings = requestableBatch.isEmpty()
+
             Surface(
                 color = colors.primaryContainer.copy(alpha = 0.55f),
                 shape = RoundedCornerShape(16.dp),
@@ -312,10 +314,10 @@ fun PermissionsOnboardingSheetContent(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (allSuppressed) {
-                                "Enable blocked permissions in App Settings"
+                            text = if (mustUseSettings) {
+                                "Enable blocked permissions in Settings"
                             } else {
-                                "Allow Mic, Camera & Notifications in 1 tap"
+                                "Allow Mic, Camera & Notifications"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -325,30 +327,20 @@ fun PermissionsOnboardingSheetContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (allSuppressed) {
+                            if (mustUseSettings) {
                                 PermissionNavigationHelper.openAppDetailsSettings(context)
                             } else {
-                                val batch = buildList {
-                                    if (!micGranted) add(Manifest.permission.RECORD_AUDIO)
-                                    if (!camGranted) add(Manifest.permission.CAMERA)
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
-                                        add(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                }
-                                if (batch.isNotEmpty()) {
-                                    onRequestSingleOrBatchPerm(batch.toTypedArray())
-                                }
+                                onRequestSingleOrBatchPerm(requestableBatch.toTypedArray())
                             }
                         },
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (allSuppressed) "Settings" else "Allow All")
+                        Text(if (mustUseSettings) "Settings" else "Allow All")
                     }
                 }
             }
         }
 
-        // Core Capture Permissions Card
         Surface(
             color = colors.surfaceContainer,
             shape = RoundedCornerShape(18.dp),
@@ -389,8 +381,8 @@ fun PermissionsOnboardingSheetContent(
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                 PermissionCheckRow(
                     icon = Icons.Rounded.NotificationsActive,
-                    title = "Recording Controls Notification",
-                    badge = "Status Bar",
+                    title = "Recording Controls",
+                    badge = "Required",
                     granted = notifGranted,
                     opensSettings = notifBlocked,
                     actionLabel = if (notifBlocked) "Settings" else "Allow",
@@ -405,7 +397,6 @@ fun PermissionsOnboardingSheetContent(
             }
         }
 
-        // Storage & Screen-Off Background Reliability Card
         Surface(
             color = colors.surfaceContainer,
             shape = RoundedCornerShape(18.dp),
@@ -415,7 +406,7 @@ fun PermissionsOnboardingSheetContent(
                 if (showAllFilesRow) {
                     PermissionCheckRow(
                         icon = Icons.Rounded.Folder,
-                        title = "Direct BGAV Recorder Folder",
+                        title = "BGAV Recorder Folder",
                         badge = "Storage",
                         granted = hasAllFiles,
                         opensSettings = true,
@@ -426,8 +417,8 @@ fun PermissionsOnboardingSheetContent(
                 }
                 PermissionCheckRow(
                     icon = Icons.Rounded.BatteryChargingFull,
-                    title = "Unrestricted Screen-Off Battery",
-                    badge = "Background",
+                    title = "Unrestricted Battery",
+                    badge = "Screen-Off",
                     granted = batteryGranted,
                     opensSettings = true,
                     actionLabel = "Enable",
@@ -436,7 +427,7 @@ fun PermissionsOnboardingSheetContent(
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                 PermissionCheckRow(
                     icon = Icons.Rounded.BubbleChart,
-                    title = "Floating Background Widget",
+                    title = "Floating Widget",
                     badge = "Optional",
                     granted = overlayGranted,
                     opensSettings = true,
@@ -446,7 +437,6 @@ fun PermissionsOnboardingSheetContent(
             }
         }
 
-        // Bottom Actions: Open System App Settings + Continue
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -464,7 +454,7 @@ fun PermissionsOnboardingSheetContent(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("App Settings")
+                Text("App Info")
             }
             Button(
                 onClick = onContinue,
