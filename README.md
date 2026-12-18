@@ -21,12 +21,24 @@
 
 ## Screenshots
 
+### Dark Theme (Default)
 <p align="center">
-  <img src="docs/assets/screenshots/1-record.png" alt="Obsidian Dark Mode Recorder" width="18.5%" />
-  <img src="docs/assets/screenshots/2-video.png" alt="Live Camera Viewfinder &amp; Zoom" width="18.5%" />
-  <img src="docs/assets/screenshots/3-files.png" alt="Smart Date-Folder Files" width="18.5%" />
-  <img src="docs/assets/screenshots/4-settings.png" alt="HEVC Presets &amp; Settings" width="18.5%" />
-  <img src="docs/assets/screenshots/5-widget.png" alt="Semicircle Floating Dial Widget" width="18.5%" />
+  <img src="docs/assets/screenshots/dark/1-record.png" alt="Dark Mode Audio Recorder" width="16%" />
+  <img src="docs/assets/screenshots/dark/2-video.png" alt="Dark Mode Live Video &amp; Zoom" width="16%" />
+  <img src="docs/assets/screenshots/dark/3-files.png" alt="Dark Mode Files" width="16%" />
+  <img src="docs/assets/screenshots/dark/4-settings.png" alt="Dark Mode Settings" width="16%" />
+  <img src="docs/assets/screenshots/dark/5-widget.png" alt="Semicircle Floating Dial" width="16%" />
+  <img src="docs/assets/screenshots/dark/6-notification.png" alt="Notification Controls" width="16%" />
+</p>
+
+### Light Theme
+<p align="center">
+  <img src="docs/assets/screenshots/light/1-record.png" alt="Light Mode Audio Recorder" width="16%" />
+  <img src="docs/assets/screenshots/light/2-video.png" alt="Light Mode Video Zoom" width="16%" />
+  <img src="docs/assets/screenshots/light/3-files.png" alt="Light Mode Files" width="16%" />
+  <img src="docs/assets/screenshots/light/4-settings.png" alt="Light Mode Settings" width="16%" />
+  <img src="docs/assets/screenshots/light/5-widget.png" alt="Floating Controls on Wallpaper" width="16%" />
+  <img src="docs/assets/screenshots/light/6-about.png" alt="About &amp; Device Specs" width="16%" />
 </p>
 
 ---
