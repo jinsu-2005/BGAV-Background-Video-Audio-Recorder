@@ -1,0 +1,70 @@
+name: BGAV Android CI & Privacy Audit
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    name: Build, Unit Tests, Zero-Internet & Attribution Gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Grant gradlew execute permission
+        run: chmod +x ./gradlew
+
+      - name: Gate 0 — Verify Gradle MAJOR.MINOR versioning
+        run: |
+          VER_OUT=$(./gradlew :app:printVersionInfo --quiet)
+          echo "$VER_OUT"
+          echo "$VER_OUT" | grep -Eq "versionName:\s*[0-9]+\.[0-9]+\s*\|\s*versionCode:\s*[0-9]+"
+
+      - name: Gate 1 — Verify Original Creator Attribution & License Files
+        run: |
+          test -f LICENSE
+          grep -q "GNU GENERAL PUBLIC LICENSE" LICENSE
+          grep -q "Version 3, 29 June 2007" LICENSE
+          grep -q "Jinsu (@jinsu-2005)" NOTICE
+          grep -q "Jinsu" AUTHORS.md
+          grep -q "@jinsu-2005" app/src/main/java/com/evidencerecorder/app/config/AppBranding.kt
+
+      - name: Gate 2 — Run Unit Tests & Assemble FOSS + Play Store APKs
+        run: ./gradlew testFossDebugUnitTest testPlaystoreDebugUnitTest assembleFossDebug assemblePlaystoreDebug
+
+      - name: Gate 3 — Audit Zero-Internet & Play Store Storage Manifest Policies
+        run: |
+          FOSS_MANIFEST="app/build/intermediates/merged_manifests/fossDebug/processFossDebugManifest/AndroidManifest.xml"
+          PLAY_MANIFEST="app/build/intermediates/merged_manifests/playstoreDebug/processPlaystoreDebugManifest/AndroidManifest.xml"
+
+          for M in "$FOSS_MANIFEST" "$PLAY_MANIFEST"; do
+            if grep -Eq "android\.permission\.INTERNET|android\.permission\.ACCESS_NETWORK_STATE" "$M"; then
+              echo "FATAL: Network permission detected in $M!"
+              exit 1
+            fi
+          done
+
+          if ! grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$FOSS_MANIFEST"; then
+            echo "FATAL: FOSS flavor should include MANAGE_EXTERNAL_STORAGE for direct root folder!"
+            exit 1
+          fi
+
+          if grep -q "android.permission.MANAGE_EXTERNAL_STORAGE" "$PLAY_MANIFEST"; then
+            echo "FATAL: Google Play flavor must NOT include MANAGE_EXTERNAL_STORAGE!"
+            exit 1
+          fi
+
+          echo "PASS: Both FOSS and Play Store merged manifests passed zero-internet and store policy audits."

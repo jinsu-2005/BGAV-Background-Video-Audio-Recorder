@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security & Privacy Disclosure
+    url: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/security/advisories/new
+    about: Privately report security or offline-privacy vulnerabilities
+  - name: Contributing & CLA Guide
+    url: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/CONTRIBUTING.md
+    about: Read architecture rules, build steps, and contributor credit guidelines

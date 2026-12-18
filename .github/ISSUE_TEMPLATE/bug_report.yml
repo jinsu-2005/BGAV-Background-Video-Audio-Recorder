@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report a crash, recording issue, camera orientation bug, or UI glitch in BGAV Rec
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clearly describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Switch to Video mode (1080p 30fps)
+        2. Tap Record...
+    validations:
+      required: true
+  - type: textarea
+    id: device_info
+    attributes:
+      label: Device Debug Info
+      description: Paste output from Settings -> About & Updates -> Copy Specs
+      placeholder: |
+        App: BGAV: Background Video Recorder v1.1
+        Device: Motorola moto g57 power
+        Android: 17 (SDK 37)
+        Video Encoder: HEVC (c2.qti.hevc.encoder)
+    validations:
+      required: true
