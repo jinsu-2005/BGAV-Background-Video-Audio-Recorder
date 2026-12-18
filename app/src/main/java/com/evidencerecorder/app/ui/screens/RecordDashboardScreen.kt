@@ -142,6 +142,7 @@ fun RecordDashboardScreen(
     val selectedModeBeforeStart by viewModel.selectedModeBeforeStart.collectAsStateWithLifecycle()
     val selectedLens by viewModel.selectedLens.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val storageSnapshot by viewModel.storageSnapshot.collectAsStateWithLifecycle()
     val previewMetrics by CameraPreviewHub.bufferMetrics.collectAsStateWithLifecycle()
     val zoomState by viewModel.zoomState.collectAsStateWithLifecycle()
 
@@ -252,8 +253,8 @@ fun RecordDashboardScreen(
                 Surface(
                     color = if (liveState.isRecording) semantics.recordRedContainer else colors.surfaceContainerHigh,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = if (!isDark && !liveState.isRecording) {
-                        Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                    modifier = if (!liveState.isRecording) {
+                        Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
                     } else Modifier
                 ) {
                     Text(
@@ -272,10 +273,11 @@ fun RecordDashboardScreen(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .then(
-                            if (!isDark) {
-                                Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
-                            } else Modifier
+                        .border(
+                            1.dp,
+                            if (settings.showVideoPreview && isDark) colors.primary.copy(alpha = 0.45f)
+                            else colors.outlineVariant.copy(alpha = 0.85f),
+                            RoundedCornerShape(20.dp)
                         )
                         .semantics {
                             contentDescription = if (settings.showVideoPreview) "Hide preview" else "Show preview"
@@ -312,11 +314,7 @@ fun RecordDashboardScreen(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .then(
-                            if (!isDark) {
-                                Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(20.dp))
-                            } else Modifier
-                        )
+                        .border(1.dp, colors.outlineVariant.copy(alpha = 0.85f), RoundedCornerShape(20.dp))
                         .tactileClick {
                             if (liveState.isRecording) {
                                 viewModel.postUiMessage("Stop recording to switch audio quality")
@@ -336,8 +334,23 @@ fun RecordDashboardScreen(
             }
         }
 
-        // Conditional Alert Banner (storage / thermal / call pause only)
-        val alertText = liveState.lowStorageWarning ?: liveState.lastErrorBanner
+        // Conditional Alert Banner (live storage/thermal/call OR idle low-storage warning!)
+        val idleLowStorageBanner = if (!liveState.isRecording && storageSnapshot.freeBytes > 0L) {
+            val thresholdBytes = settings.lowStorageAlertGb.toLong().coerceAtLeast(1L) * 1_000_000_000L
+            if (storageSnapshot.freeBytes <= thresholdBytes) {
+                if (storageSnapshot.freeBytes <= 1_000_000_000L) {
+                    "Low storage: ${storageSnapshot.freeBytes / 1_000_000L} MB free"
+                } else {
+                    String.format(
+                        java.util.Locale.US,
+                        "Low storage: %.1f GB free (alert set at %d GB)",
+                        storageSnapshot.freeBytes / 1_000_000_000.0,
+                        settings.lowStorageAlertGb
+                    )
+                }
+            } else null
+        } else null
+        val alertText = liveState.lowStorageWarning ?: liveState.lastErrorBanner ?: idleLowStorageBanner
         if (!alertText.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
@@ -1162,7 +1175,7 @@ private fun AudioWaveformStage(
             Surface(
                 color = if (isRecording) semantics.recordRed else colors.surfaceContainerHigh,
                 shape = RoundedCornerShape(20.dp),
-                modifier = if (!isRecording && !isDark) {
+                modifier = if (!isRecording) {
                     Modifier.border(1.dp, colors.outlineVariant.copy(alpha = 0.85f), RoundedCornerShape(20.dp))
                 } else Modifier
             ) {
@@ -1219,7 +1232,7 @@ private fun AudioWaveformStage(
                 tick = waveformTick,
                 isRecording = isRecording,
                 activeColor = if (audioInterrupted) semantics.warningAmber else colors.primary,
-                idleColor = if (isDark) colors.outlineVariant else colors.outline.copy(alpha = 0.65f),
+                idleColor = colors.outline.copy(alpha = if (isDark) 0.55f else 0.65f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(72.dp)
@@ -1348,10 +1361,10 @@ private fun AudioVideoModeBar(
             .fillMaxWidth()
             .border(
                 1.dp,
-                colors.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.90f),
+                colors.outlineVariant.copy(alpha = 0.85f),
                 RoundedCornerShape(28.dp)
             ),
-        color = if (isDark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        color = if (isDark) colors.surfaceContainerLow else colors.surfaceContainerHigh,
         shape = RoundedCornerShape(28.dp),
         shadowElevation = if (isDark) 0.dp else 2.dp
     ) {
@@ -1477,11 +1490,7 @@ private fun DockActionButton(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .then(
-                    if (!isDark) {
-                        Modifier.border(1.dp, colors.outlineVariant, CircleShape)
-                    } else Modifier
-                )
+                .border(1.dp, colors.outlineVariant.copy(alpha = if (isDark) 0.85f else 1f), CircleShape)
                 .tactileClick(onClick = onClick),
             color = if (isDark) colors.surfaceContainerHigh else colors.surfaceContainerLowest,
             shape = CircleShape,

@@ -6,6 +6,7 @@
 package com.evidencerecorder.app
 
 import com.evidencerecorder.app.config.AppBranding
+import com.evidencerecorder.app.config.AppThemeMode
 import com.evidencerecorder.app.config.AudioProfile
 import com.evidencerecorder.app.config.AutoSplitInterval
 import com.evidencerecorder.app.config.RecorderSettings
@@ -15,10 +16,12 @@ import com.evidencerecorder.app.config.VideoCodecPreference
 import com.evidencerecorder.app.config.VideoQualityProfile
 import com.evidencerecorder.app.recording.DeviceOrientationTracker
 import com.evidencerecorder.app.recording.FloatingRadialLayoutMath
+import com.evidencerecorder.app.recording.ThermalAndStorageMonitor
 import com.evidencerecorder.app.ui.components.DeviceSpecFormatter
 import com.evidencerecorder.app.ui.components.formatBytesCompact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,16 +46,43 @@ class QualityPresetsAndVersioningTest {
     @Test
     fun defaultPreferencesMatchV2ErgonomicRules() {
         val defaults = RecorderSettings()
+        assertEquals(AppThemeMode.DARK, defaults.themeMode)
+        assertFalse(defaults.useDynamicColor)
         assertEquals(AutoSplitInterval.OFF, defaults.autoSplitInterval)
         assertFalse(defaults.floatingButtonEnabled)
         assertEquals(32, SettingsRepository.DEFAULT_WIDGET_SIZE_DP)
         assertEquals(32, defaults.floatingButtonSizeDp)
-        assertTrue(defaults.showFloatingTimer)
+        assertFalse(defaults.showFloatingTimer)
         assertTrue(defaults.floatingButtonSizeDp in SettingsRepository.MIN_WIDGET_SIZE_DP..SettingsRepository.MAX_WIDGET_SIZE_DP)
         assertEquals(28, SettingsRepository.MIN_WIDGET_SIZE_DP)
         assertFalse(defaults.micRequestedOnce)
         assertFalse(defaults.cameraRequestedOnce)
         assertFalse(defaults.notificationsRequestedOnce)
+    }
+
+    @Test
+    fun lowStorageAlertTriggersAtThresholdAndStopsAt300MbReserve() {
+        val total = 128_000_000_000L
+
+        val plenty = ThermalAndStorageMonitor.evaluateFreeStorageBytes(15_000_000_000L, total, alertThresholdGb = 2)
+        assertFalse(plenty.isLowSpaceWarning)
+        assertFalse(plenty.mustStopSafely)
+        assertNull(plenty.warningMessage)
+
+        val under2Gb = ThermalAndStorageMonitor.evaluateFreeStorageBytes(1_800_000_000L, total, alertThresholdGb = 2)
+        assertTrue(under2Gb.isLowSpaceWarning)
+        assertFalse(under2Gb.mustStopSafely)
+        assertEquals("Low storage: 1.8 GB remaining.", under2Gb.warningMessage)
+
+        val under1Gb = ThermalAndStorageMonitor.evaluateFreeStorageBytes(750_000_000L, total, alertThresholdGb = 2)
+        assertTrue(under1Gb.isLowSpaceWarning)
+        assertFalse(under1Gb.mustStopSafely)
+        assertEquals("Low storage: 750 MB remaining.", under1Gb.warningMessage)
+
+        val criticalReserve = ThermalAndStorageMonitor.evaluateFreeStorageBytes(250_000_000L, total, alertThresholdGb = 2)
+        assertTrue(criticalReserve.isLowSpaceWarning)
+        assertTrue(criticalReserve.mustStopSafely)
+        assertEquals("Storage full (250 MB left). Saved & stopped safely.", criticalReserve.warningMessage)
     }
 
     @Test

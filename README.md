@@ -9,12 +9,25 @@
 [![Offline](https://img.shields.io/badge/Internet_Permission-ZERO-0F766E?style=for-the-badge)](SECURITY.md)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/)
 
-[🌐 **Official Website & Direct Download**](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/) •
-[📦 **Latest GitHub Release**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest) •
+[🌐 **Official Website**](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/) •
+[⬇️ **Direct Signed v2.0 APK**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk) •
+[📦 **GitHub Releases**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest) •
 [🐛 **Report an Issue**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues) •
 [🤝 **Contribute**](CONTRIBUTING.md)
 
 </div>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshots/1-record.png" alt="Obsidian Dark Mode Recorder" width="18.5%" />
+  <img src="docs/assets/screenshots/2-video.png" alt="Live Camera Viewfinder &amp; Zoom" width="18.5%" />
+  <img src="docs/assets/screenshots/3-files.png" alt="Smart Date-Folder Files" width="18.5%" />
+  <img src="docs/assets/screenshots/4-settings.png" alt="HEVC Presets &amp; Settings" width="18.5%" />
+  <img src="docs/assets/screenshots/5-widget.png" alt="Semicircle Floating Dial Widget" width="18.5%" />
+</p>
 
 ---
 
@@ -29,8 +42,8 @@
 - **Small Files, Crisp Quality** — Hardware **H.265 (HEVC)** compression keeps videos sharp while saving ~30% storage and keeping your phone cool, from ultra-light `480p 8fps` up to `4K 30fps` and `24–160 kbps` audio.
 - **Smart Date-Organized Folders** — Automatically saves inside `BGAV Recorder / <Date> / Audio & Video`, with an option to pick any custom save folder and reset anytime.
 - **Fast Multi-Select File Manager** — Video preview thumbnails, upright fullscreen playback, system date/time formatting, long-press **Select All**, batch share, batch delete, and modern file renaming.
-- **App-Icon Floating Widget** — Optional compact floating icon (`28–72 dp`) with edge-snap and live timer pill (off by default).
-- **Modern Glass Material You Design** — Smooth 120Hz animations, glassmorphic bottom dock, and adaptive System / Light / Dark / Wallpaper themes.
+- **Semicircle Floating Dial Widget** — Optional compact `32 dp` app-icon floating overlay (`28–72 dp`) with orientation-aware radial actions, crisp vector icons, sonar pulse, edge-snap, and toggleable live timer (off by default).
+- **Flagship Obsidian Dark Mode** — Deep OLED dark theme enabled by default (plus Light, System & Material You Wallpaper options), glassmorphic bottom dock, and proactive low-storage heads-up alerts with automatic 300 MB safe stop.
 
 ---
 

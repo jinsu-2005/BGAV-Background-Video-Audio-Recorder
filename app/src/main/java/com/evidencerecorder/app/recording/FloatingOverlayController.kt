@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -35,8 +36,10 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import com.evidencerecorder.app.R
 import com.evidencerecorder.app.config.RecorderSettings
@@ -130,7 +133,7 @@ class FloatingOverlayController(
     private val settingsFlow: Flow<RecorderSettings>
 ) {
     private data class RadialActionSpec(
-        val glyph: String,
+        @DrawableRes val iconResId: Int,
         val label: String,
         val accentColor: Int,
         val onClick: () -> Unit
@@ -474,8 +477,8 @@ class FloatingOverlayController(
             topClearancePx = dpToPx(150).toFloat()
         )
         val iconRadiusPx = dpToPx(latestSettings.floatingButtonSizeDp) / 2f
-        val btnSizePx = dpToPx(52)
-        val orbitRadiusPx = iconRadiusPx + dpToPx(58).toFloat()
+        val btnSizePx = dpToPx(56)
+        val orbitRadiusPx = iconRadiusPx + dpToPx(64).toFloat()
         val offsets = FloatingRadialLayoutMath.computeButtonOffsets(zone, actions.size, orbitRadiusPx)
 
         val overlaySize = ((orbitRadiusPx + btnSizePx / 2f + dpToPx(16)) * 2f).toInt()
@@ -572,9 +575,9 @@ class FloatingOverlayController(
             buildList {
                 add(
                     RadialActionSpec(
-                        glyph = "■",
+                        iconResId = R.drawable.ic_radial_stop,
                         label = "Stop",
-                        accentColor = Color.parseColor("#EF4444")
+                        accentColor = Color.parseColor("#FF4555")
                     ) {
                         EvidenceRecordingService.stopRecording(context)
                         collapseMenu()
@@ -583,9 +586,9 @@ class FloatingOverlayController(
                 if (latestLiveState.captureMode.usesCamera) {
                     add(
                         RadialActionSpec(
-                            glyph = "⇄",
+                            iconResId = R.drawable.ic_radial_flip,
                             label = "Flip",
-                            accentColor = Color.parseColor("#6366F1")
+                            accentColor = Color.parseColor("#818CF8")
                         ) {
                             EvidenceRecordingService.toggleCameraLens(context)
                             collapseMenu()
@@ -593,9 +596,9 @@ class FloatingOverlayController(
                     )
                     add(
                         RadialActionSpec(
-                            glyph = "🎙",
+                            iconResId = R.drawable.ic_radial_audio,
                             label = "Audio",
-                            accentColor = Color.parseColor("#14B8A6")
+                            accentColor = Color.parseColor("#2DD4BF")
                         ) {
                             EvidenceRecordingService.switchCaptureMode(context, CaptureMode.AUDIO)
                             collapseMenu()
@@ -604,9 +607,9 @@ class FloatingOverlayController(
                 } else {
                     add(
                         RadialActionSpec(
-                            glyph = "▶",
+                            iconResId = R.drawable.ic_radial_video,
                             label = "Video",
-                            accentColor = Color.parseColor("#3B82F6")
+                            accentColor = Color.parseColor("#38BDF8")
                         ) {
                             // Fire BAL-safe activity launch BEFORE removing overlay window!
                             openMainApp(startVideo = true)
@@ -616,9 +619,9 @@ class FloatingOverlayController(
                 }
                 add(
                     RadialActionSpec(
-                        glyph = "↗",
+                        iconResId = R.drawable.ic_radial_open,
                         label = "Open",
-                        accentColor = Color.parseColor("#94A3B8")
+                        accentColor = Color.parseColor("#CBD5E1")
                     ) {
                         openMainApp(startVideo = false)
                         collapseMenu()
@@ -628,9 +631,9 @@ class FloatingOverlayController(
         } else {
             listOf(
                 RadialActionSpec(
-                    glyph = "●",
+                    iconResId = R.drawable.ic_radial_audio,
                     label = "Audio",
-                    accentColor = Color.parseColor("#14B8A6")
+                    accentColor = Color.parseColor("#2DD4BF")
                 ) {
                     EvidenceRecordingService.startRecording(
                         context,
@@ -640,25 +643,25 @@ class FloatingOverlayController(
                     collapseMenu()
                 },
                 RadialActionSpec(
-                    glyph = "▶",
+                    iconResId = R.drawable.ic_radial_video,
                     label = "Video",
-                    accentColor = Color.parseColor("#3B82F6")
+                    accentColor = Color.parseColor("#38BDF8")
                 ) {
                     openMainApp(startVideo = true)
                     collapseMenu()
                 },
                 RadialActionSpec(
-                    glyph = "↗",
+                    iconResId = R.drawable.ic_radial_open,
                     label = "Open",
-                    accentColor = Color.parseColor("#94A3B8")
+                    accentColor = Color.parseColor("#CBD5E1")
                 ) {
                     openMainApp(startVideo = false)
                     collapseMenu()
                 },
                 RadialActionSpec(
-                    glyph = "✕",
+                    iconResId = R.drawable.ic_radial_hide,
                     label = "Hide",
-                    accentColor = Color.parseColor("#64748B")
+                    accentColor = Color.parseColor("#94A3B8")
                 ) {
                     dismissedForCurrentBackgroundVisit = true
                     removeOverlay()
@@ -668,24 +671,26 @@ class FloatingOverlayController(
     }
 
     private fun createRadialCircleButton(spec: RadialActionSpec, sizePx: Int): LinearLayout {
+        val iconPx = dpToPx(22)
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             isClickable = true
             elevation = dpToPx(6).toFloat()
+            setPadding(dpToPx(4), dpToPx(5), dpToPx(4), dpToPx(5))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#F20F172A"))
+                setColor(Color.parseColor("#F40A0F1A"))
                 setStroke(dpToPx(2), spec.accentColor)
             }
 
-            val iconView = TextView(context).apply {
-                text = spec.glyph
-                setTextColor(spec.accentColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
+            val iconView = ImageView(context).apply {
+                setImageResource(spec.iconResId)
+                setColorFilter(spec.accentColor, PorterDuff.Mode.SRC_IN)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(iconPx, iconPx).apply {
+                    bottomMargin = dpToPx(2)
+                }
             }
 
             val labelView = TextView(context).apply {
@@ -695,6 +700,7 @@ class FloatingOverlayController(
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                maxLines = 1
             }
 
             addView(iconView)

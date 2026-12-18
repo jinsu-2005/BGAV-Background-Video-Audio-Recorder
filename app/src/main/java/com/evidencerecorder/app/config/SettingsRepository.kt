@@ -222,8 +222,8 @@ enum class CameraLensPreference(val label: String) {
 }
 
 data class RecorderSettings(
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val useDynamicColor: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val useDynamicColor: Boolean = false,
     val lastCaptureMode: CaptureMode = CaptureMode.AUDIO,
     val audioProfile: AudioProfile = AudioProfile.HIGH_CLARITY_96K,
     val videoProfile: VideoQualityProfile = VideoQualityProfile.FULL_1080P_30FPS,
@@ -237,7 +237,7 @@ data class RecorderSettings(
     val floatingButtonEnabled: Boolean = false,
     val floatingButtonSizeDp: Int = 32,
     val floatingButtonAnimated: Boolean = true,
-    val showFloatingTimer: Boolean = true,
+    val showFloatingTimer: Boolean = false,
     val onboardingDismissed: Boolean = false,
     val micRequestedOnce: Boolean = false,
     val cameraRequestedOnce: Boolean = false,
@@ -263,8 +263,8 @@ class SettingsRepository(private val context: Context) {
     }
 
     private object Keys {
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val THEME_MODE = stringPreferencesKey("theme_mode_v2")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color_v2")
         val LAST_CAPTURE_MODE = stringPreferencesKey("last_capture_mode")
         val AUDIO_PROFILE = stringPreferencesKey("audio_profile")
         val VIDEO_PROFILE = stringPreferencesKey("video_profile")
@@ -278,7 +278,7 @@ class SettingsRepository(private val context: Context) {
         val FLOATING_ENABLED = booleanPreferencesKey("floating_enabled")
         val FLOATING_SIZE_DP = intPreferencesKey("floating_size_dp_v3")
         val FLOATING_ANIMATED = booleanPreferencesKey("floating_animated")
-        val SHOW_FLOATING_TIMER = booleanPreferencesKey("show_floating_timer")
+        val SHOW_FLOATING_TIMER = booleanPreferencesKey("show_floating_timer_v2")
         val ONBOARDING_DISMISSED = booleanPreferencesKey("onboarding_dismissed")
         val MIC_REQUESTED_ONCE = booleanPreferencesKey("mic_requested_once")
         val CAM_REQUESTED_ONCE = booleanPreferencesKey("cam_requested_once")
@@ -288,8 +288,8 @@ class SettingsRepository(private val context: Context) {
     val settingsFlow: Flow<RecorderSettings> = context.settingsDataStore.data.map { prefs ->
         RecorderSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let { n -> AppThemeMode.entries.firstOrNull { it.name == n } }
-                ?: AppThemeMode.SYSTEM,
-            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
+                ?: AppThemeMode.DARK,
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
             lastCaptureMode = prefs[Keys.LAST_CAPTURE_MODE]?.let { n -> CaptureMode.entries.firstOrNull { it.name == n } }
                 ?: CaptureMode.AUDIO,
             audioProfile = prefs[Keys.AUDIO_PROFILE]?.let { n -> AudioProfile.entries.firstOrNull { it.name == n } }
@@ -310,7 +310,7 @@ class SettingsRepository(private val context: Context) {
             floatingButtonSizeDp = (prefs[Keys.FLOATING_SIZE_DP] ?: DEFAULT_WIDGET_SIZE_DP)
                 .coerceIn(MIN_WIDGET_SIZE_DP, MAX_WIDGET_SIZE_DP),
             floatingButtonAnimated = prefs[Keys.FLOATING_ANIMATED] ?: true,
-            showFloatingTimer = prefs[Keys.SHOW_FLOATING_TIMER] ?: true,
+            showFloatingTimer = prefs[Keys.SHOW_FLOATING_TIMER] ?: false,
             onboardingDismissed = prefs[Keys.ONBOARDING_DISMISSED] ?: false,
             micRequestedOnce = prefs[Keys.MIC_REQUESTED_ONCE] ?: false,
             cameraRequestedOnce = prefs[Keys.CAM_REQUESTED_ONCE] ?: false,

@@ -592,14 +592,14 @@ private fun DockTabPill(
     val semantics = AppTheme.semanticColors
     val isDark = AppTheme.isDark
     val pillBg by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer.copy(alpha = if (isDark) 0.88f else 0.96f) else Color.Transparent,
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = if (isDark) 0.94f else 0.96f) else Color.Transparent,
         label = "dockPillBg"
     )
     val pillFg by animateColorAsState(
         targetValue = if (selected) {
             colors.onPrimaryContainer
         } else {
-            colors.onSurface.copy(alpha = if (isDark) 0.72f else 0.78f)
+            colors.onSurface.copy(alpha = 0.78f)
         },
         label = "dockPillFg"
     )
@@ -610,8 +610,13 @@ private fun DockTabPill(
             .clip(shape)
             .background(pillBg)
             .then(
-                if (selected) Modifier.border(0.8.dp, semantics.glassBorderTop, shape)
-                else Modifier
+                if (selected) {
+                    Modifier.border(
+                        1.dp,
+                        if (isDark) colors.primary.copy(alpha = 0.45f) else semantics.glassBorderTop,
+                        shape
+                    )
+                } else Modifier
             )
             .semantics {
                 contentDescription = contentDesc

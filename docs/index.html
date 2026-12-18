@@ -7,7 +7,8 @@
   <meta name="description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads. Open-source (GPLv3), zero internet permission, crash-safe HEVC 4K &amp; audio capture for Android." />
   <meta name="keywords" content="BGAV, BGAV Rec, background video recorder, offline audio recorder, screen-off video recorder, open source android recorder, F-Droid video recorder, zero internet camera app, HEVC recorder" />
   <meta name="author" content="Jinsu J (@jinsu-2005)" />
-  <meta name="theme-color" content="#080B12" />
+  <meta name="theme-color" content="#06080E" />
+  <link rel="icon" type="image/png" href="assets/icon-512.png" />
   <link rel="canonical" href="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/" />
 
   <!-- Open Graph / Social SEO -->
@@ -15,9 +16,11 @@
   <meta property="og:title" content="BGAV: Background Video Recorder (BGAV Rec) — Free, Offline, Open Source" />
   <meta property="og:description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads. 100% offline Android app with zero internet permission." />
   <meta property="og:url" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/" />
+  <meta property="og:image" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="BGAV: Background Video Recorder (BGAV Rec)" />
   <meta name="twitter:description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads." />
+  <meta name="twitter:image" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
 
   <!-- Structured Data (JSON-LD) for Google Search Rich Snippets -->
   <script type="application/ld+json">
@@ -68,6 +71,7 @@
         <span class="brand-name">BGAV Rec</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
+        <a href="#screenshots">Screenshots</a>
         <a href="#features">Features</a>
         <a href="#storage">Compression</a>
         <a href="#channels">Download</a>
@@ -90,7 +94,7 @@
       </p>
 
       <div class="hero-actions">
-        <a id="direct-apk-btn" href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest" class="btn-primary">
+        <a id="direct-apk-btn" href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk" class="btn-primary">
           <span id="direct-apk-label">Download BGAV Rec v2.0 APK</span>
         </a>
         <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" class="btn-glass" target="_blank" rel="noopener">
@@ -125,6 +129,30 @@
       </div>
     </section>
 
+    <section id="screenshots" class="section container">
+      <div class="section-head">
+        <h2>Midnight Obsidian Studio Interface</h2>
+        <p>Default OLED dark theme with crisp contrast, live camera viewfinder, smart file manager, and semicircle radial floating controls.</p>
+      </div>
+      <div class="screenshot-grid">
+        <figure class="shot-card">
+          <img src="assets/screenshots/1-record.png" alt="BGAV Rec Obsidian Dark Mode Audio &amp; Video Recorder" loading="lazy" />
+        </figure>
+        <figure class="shot-card">
+          <img src="assets/screenshots/2-video.png" alt="BGAV Rec Live Camera Viewfinder with Smooth Pinch Zoom" loading="lazy" />
+        </figure>
+        <figure class="shot-card">
+          <img src="assets/screenshots/3-files.png" alt="BGAV Rec Date-Organized Files Manager with Multi-Select" loading="lazy" />
+        </figure>
+        <figure class="shot-card">
+          <img src="assets/screenshots/4-settings.png" alt="BGAV Rec HEVC Quality Presets and Storage Settings" loading="lazy" />
+        </figure>
+        <figure class="shot-card">
+          <img src="assets/screenshots/5-widget.png" alt="BGAV Rec Orientation-Aware Semicircle Floating Dial Widget" loading="lazy" />
+        </figure>
+      </div>
+    </section>
+
     <section id="features" class="section container">
       <div class="section-head">
         <h2>Built for Real-World Reliability</h2>
@@ -153,13 +181,13 @@
         </article>
         <article class="glass-card feature-card">
           <div class="icon-chip">🎛️</div>
-          <h3>Compact App-Icon Floating Widget</h3>
-          <p>Optional overlay widget resizable from a tiny <code>28 dp</code> icon up to <code>72 dp</code>, with edge-snap, idle auto-dim, and live timer pill.</p>
+          <h3>Semicircle Floating Dial Widget</h3>
+          <p>Optional <code>32 dp</code> app-icon overlay (resizable <code>28–72 dp</code>) with orientation-aware radial actions, crisp vector icons, sonar pulse, and optional timer chip.</p>
         </article>
         <article class="glass-card feature-card">
           <div class="icon-chip">🎨</div>
-          <h3>Glassmorphic Material You UI</h3>
-          <p>Adapts to System, Light, Dark, and Android wallpaper colors with a translucent bottom pill dock and zero cluttered captions.</p>
+          <h3>Obsidian Dark Mode &amp; Smart Alerts</h3>
+          <p>Launches in flagship OLED Dark Mode by default (with Light &amp; Wallpaper options), plus proactive low-storage heads-up alerts and automatic 300 MB safe stop.</p>
         </article>
       </div>
     </section>
@@ -201,14 +229,14 @@
       </div>
       <div class="channel-grid">
         <div class="glass-card channel-card">
-          <h3>GitHub Releases</h3>
-          <p>Fastest updates directly from CI with full root <code>BGAV Recorder</code> folder access and SHA-256 checksums.</p>
-          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest" class="btn-primary-sm" target="_blank" rel="noopener">Get GitHub APK</a>
+          <h3>GitHub Releases (Signed APK)</h3>
+          <p>Fastest direct signed APK with full root <code>BGAV Recorder</code> folder access and verified SHA-256 checksums.</p>
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk" class="btn-primary-sm" target="_blank" rel="noopener">Download Signed APK</a>
         </div>
         <div class="glass-card channel-card">
           <h3>F-Droid (FOSS)</h3>
-          <p>Compiled independently from unmodified source tags by F-Droid servers with reproducible build verification and zero proprietary blobs.</p>
-          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/docs/FDROID_PUBLISHING_GUIDE.md" class="btn-glass-sm" target="_blank" rel="noopener">F-Droid Metadata</a>
+          <p>Full Fastlane metadata, icon, screenshots, and reproducible build recipe ready for official F-Droid compilation from our tagged source.</p>
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/docs/FDROID_PUBLISHING_GUIDE.md" class="btn-glass-sm" target="_blank" rel="noopener">F-Droid Build Recipe</a>
         </div>
         <div class="glass-card channel-card">
           <h3>Google Play Store</h3>

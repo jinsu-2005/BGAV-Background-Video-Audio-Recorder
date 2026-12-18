@@ -10,4 +10,5 @@
 .cxx
 *.jks
 *.keystore
+/keystore/
 /qa-reports/

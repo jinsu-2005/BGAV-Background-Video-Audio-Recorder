@@ -338,6 +338,9 @@ class EvidenceRecordingService : Service() {
                     }
                     stopSessionInternal()
                     return@launch
+                } else if (storageStatus.isLowSpaceWarning) {
+                    lowStorageNotified = true
+                    postAlertNotification("Low Storage Alert", storageStatus.warningMessage ?: "Device storage is low.")
                 }
 
                 val startElapsed = SystemClock.elapsedRealtime()
@@ -644,6 +647,7 @@ class EvidenceRecordingService : Service() {
                 }
 
                 if (tickCount % 10 == 0) {
+                    currentSettings = settingsRepository.getSnapshot()
                     val baseDir = recordingsRepository.storageResolver.activeBaseFolder(currentSettings)
                     val status = thermalMonitor!!.evaluateFreeStorage(baseDir, currentSettings.lowStorageAlertGb)
                     _liveState.update { it.copy(lowStorageWarning = status.warningMessage) }
@@ -654,6 +658,8 @@ class EvidenceRecordingService : Service() {
                     } else if (status.isLowSpaceWarning && !lowStorageNotified) {
                         lowStorageNotified = true
                         postAlertNotification("Low Storage Alert", status.warningMessage ?: "Device storage is low.")
+                    } else if (!status.isLowSpaceWarning) {
+                        lowStorageNotified = false
                     }
                 }
             }
@@ -729,11 +735,23 @@ class EvidenceRecordingService : Service() {
 
     private fun postAlertNotification(title: String, text: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val openIntent = PendingIntent.getActivity(
+            this,
+            15,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notif = NotificationCompat.Builder(this, AppBranding.NOTIFICATION_CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_bgav)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openIntent)
             .setAutoCancel(true)
             .build()
         nm.notify(AppBranding.ALERT_NOTIFICATION_ID, notif)

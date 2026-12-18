@@ -44,19 +44,19 @@ data class SemanticColors(
 )
 
 private val DarkSemanticColors = SemanticColors(
-    recordRed = Color(0xFFFF4D5A),
-    recordRedContainer = Color(0xFF3E151B),
-    onRecordRedContainer = Color(0xFFFFCFD3),
-    verifiedGreen = Color(0xFF2DD47C),
-    verifiedGreenContainer = Color(0xFF0E2F1E),
-    onVerifiedGreenContainer = Color(0xFFA7F3D0),
+    recordRed = Color(0xFFFF4555),
+    recordRedContainer = Color(0xFF3D1219),
+    onRecordRedContainer = Color(0xFFFFD6DA),
+    verifiedGreen = Color(0xFF22C55E),
+    verifiedGreenContainer = Color(0xFF0C2B1B),
+    onVerifiedGreenContainer = Color(0xFFBBF7D0),
     warningAmber = Color(0xFFFBBF24),
     warningAmberContainer = Color(0xFF38270B),
     onWarningAmberContainer = Color(0xFFFDE68A),
-    glassSurface = Color(0xCC141B29),
-    glassSurfaceElevated = Color(0xDB1A2233),
-    glassBorderTop = Color(0x3DFFFFFF),
-    glassBorderBottom = Color(0x12FFFFFF),
+    glassSurface = Color(0xE60C111D),
+    glassSurfaceElevated = Color(0xF2121A2B),
+    glassBorderTop = Color(0x4794A3B8),
+    glassBorderBottom = Color(0x1CFFFFFF),
     heartPink = Color(0xFFFB7185)
 )
 
@@ -91,29 +91,29 @@ object AppTheme {
 }
 
 private val FallbackDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF60A5FA),
-    onPrimary = Color(0xFF00296B),
-    primaryContainer = Color(0xFF163566),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFF7DD3FC),
+    primary = Color(0xFF38BDF8),
+    onPrimary = Color(0xFF031826),
+    primaryContainer = Color(0xFF103052),
+    onPrimaryContainer = Color(0xFFD8F3FF),
+    secondary = Color(0xFF60A5FA),
     onSecondary = Color(0xFF082F49),
-    secondaryContainer = Color(0xFF1A2940),
-    onSecondaryContainer = Color(0xFFE0F2FE),
-    tertiary = Color(0xFF5EEAD4),
+    secondaryContainer = Color(0xFF162744),
+    onSecondaryContainer = Color(0xFFDBEAFE),
+    tertiary = Color(0xFF2DD4BF),
     onTertiary = Color(0xFF003731),
-    background = Color(0xFF080B12),
-    onBackground = Color(0xFFF1F5FA),
-    surface = Color(0xFF0C1019),
-    onSurface = Color(0xFFF1F5FA),
-    surfaceVariant = Color(0xFF171E2C),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainerLowest = Color(0xFF05070C),
-    surfaceContainerLow = Color(0xFF111724),
-    surfaceContainer = Color(0xFF161D2D),
-    surfaceContainerHigh = Color(0xFF1E273B),
-    surfaceContainerHighest = Color(0xFF27334B),
-    outline = Color(0xFF3A4760),
-    outlineVariant = Color(0xFF232C40),
+    background = Color(0xFF06080E),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF0A0E17),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF141C2B),
+    onSurfaceVariant = Color(0xFFA0AEC0),
+    surfaceContainerLowest = Color(0xFF04060A),
+    surfaceContainerLow = Color(0xFF0E1420),
+    surfaceContainer = Color(0xFF141C2B),
+    surfaceContainerHigh = Color(0xFF1C263A),
+    surfaceContainerHighest = Color(0xFF26334D),
+    outline = Color(0xFF435370),
+    outlineVariant = Color(0xFF253147),
     error = Color(0xFFFF6B6B),
     onError = Color(0xFF4A0A0D),
     errorContainer = Color(0xFF3E161B),
@@ -198,8 +198,8 @@ private val AppTypography = Typography(
 
 @Composable
 fun EvidenceRecorderTheme(
-    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    useDynamicColor: Boolean = true,
+    themeMode: AppThemeMode = AppThemeMode.DARK,
+    useDynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()

@@ -23,7 +23,33 @@ class ThermalAndStorageMonitor(
     private val onThermalStatusChanged: (status: Int, label: String) -> Unit
 ) {
     companion object {
-        private const val SAFE_RESERVE_BYTES = 300_000_000L // 300 MB reserve so last file finalizes cleanly
+        const val SAFE_RESERVE_BYTES = 300_000_000L // 300 MB reserve so last file finalizes cleanly
+
+        fun evaluateFreeStorageBytes(
+            freeBytes: Long,
+            totalBytes: Long,
+            alertThresholdGb: Int
+        ): StorageAlertStatus {
+            val safeFree = freeBytes.coerceAtLeast(0L)
+            val warnThresholdBytes = alertThresholdGb.toLong().coerceAtLeast(1L) * 1_000_000_000L
+            val mustStop = safeFree <= SAFE_RESERVE_BYTES
+            val isWarn = mustStop || safeFree <= warnThresholdBytes
+
+            val msg = when {
+                mustStop -> "Storage full (${safeFree / 1_000_000L} MB left). Saved & stopped safely."
+                safeFree <= 1_000_000_000L -> "Low storage: ${safeFree / 1_000_000L} MB remaining."
+                isWarn -> "Low storage: ${String.format(java.util.Locale.US, "%.1f", safeFree / 1_000_000_000.0)} GB remaining."
+                else -> null
+            }
+
+            return StorageAlertStatus(
+                freeDeviceBytes = safeFree,
+                totalDeviceBytes = totalBytes.coerceAtLeast(0L),
+                isLowSpaceWarning = isWarn,
+                mustStopSafely = mustStop,
+                warningMessage = msg
+            )
+        }
 
         fun thermalStatusName(status: Int): String = when (status) {
             PowerManager.THERMAL_STATUS_NONE -> "Normal"
@@ -67,26 +93,10 @@ class ThermalAndStorageMonitor(
     fun evaluateFreeStorage(targetDir: File, alertThresholdGb: Int): StorageAlertStatus {
         targetDir.mkdirs()
         val stat = StatFs(targetDir.absolutePath)
-        val freeBytes = stat.availableBytes
-        val totalBytes = stat.totalBytes
-        val warnThresholdBytes = alertThresholdGb.toLong().coerceAtLeast(1L) * 1_000_000_000L
-
-        val mustStop = freeBytes <= SAFE_RESERVE_BYTES
-        val isWarn = mustStop || freeBytes <= warnThresholdBytes
-
-        val msg = when {
-            mustStop -> "Storage full (${freeBytes / 1_000_000} MB left). Saved & stopped safely."
-            freeBytes <= 1_000_000_000L -> "Low storage: ${freeBytes / 1_000_000} MB remaining."
-            isWarn -> "Low storage: ${String.format(java.util.Locale.US, "%.1f", freeBytes / 1_000_000_000.0)} GB remaining."
-            else -> null
-        }
-
-        return StorageAlertStatus(
-            freeDeviceBytes = freeBytes,
-            totalDeviceBytes = totalBytes,
-            isLowSpaceWarning = isWarn,
-            mustStopSafely = mustStop,
-            warningMessage = msg
+        return evaluateFreeStorageBytes(
+            freeBytes = stat.availableBytes,
+            totalBytes = stat.totalBytes,
+            alertThresholdGb = alertThresholdGb
         )
     }
 }

@@ -54,6 +54,30 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseKeystorePath = providers.environmentVariable("BGAV_KEYSTORE_PATH").orNull?.trim().orEmpty()
+    val releaseStorePass = providers.environmentVariable("BGAV_KEYSTORE_PASSWORD").orNull?.trim().orEmpty()
+    val releaseKeyAlias = providers.environmentVariable("BGAV_KEY_ALIAS").orNull?.trim().orEmpty()
+    val releaseKeyPass = providers.environmentVariable("BGAV_KEY_PASSWORD").orNull?.trim().orEmpty()
+    val hasReleaseSigning = releaseKeystorePath.isNotEmpty() &&
+        file(releaseKeystorePath).exists() &&
+        releaseStorePass.isNotEmpty() &&
+        releaseKeyAlias.isNotEmpty() &&
+        releaseKeyPass.isNotEmpty()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     flavorDimensions += "distribution"
     productFlavors {
         create("github") {
@@ -61,18 +85,26 @@ android {
             buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "true")
             buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "true")
             buildConfigField("String", "DIST_CHANNEL", "\"GitHub\"")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "true")
             buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "false")
             buildConfigField("String", "DIST_CHANNEL", "\"F-Droid\"")
+            // Intentionally unsigned so F-Droid's official buildserver signs cleanly from source
+            signingConfig = null
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("boolean", "ALLOW_ALL_FILES_ACCESS", "false")
             buildConfigField("boolean", "SHOW_GITHUB_UPDATER", "false")
             buildConfigField("String", "DIST_CHANNEL", "\"Google Play\"")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
