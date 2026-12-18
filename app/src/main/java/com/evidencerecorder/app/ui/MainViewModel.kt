@@ -24,6 +24,7 @@ import com.evidencerecorder.app.config.VideoQualityProfile
 import com.evidencerecorder.app.data.DeviceStorageSnapshot
 import com.evidencerecorder.app.data.RecordedFileItem
 import com.evidencerecorder.app.recording.CameraPreviewHub
+import com.evidencerecorder.app.recording.CameraZoomState
 import com.evidencerecorder.app.recording.CaptureMode
 import com.evidencerecorder.app.recording.CodecCapabilityInspector
 import com.evidencerecorder.app.recording.EncoderCapabilityReport
@@ -44,6 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val recordingsRepo = container.recordingsRepository
 
     val liveRecordingState: StateFlow<LiveRecordingState> = EvidenceRecordingService.liveState
+    val zoomState: StateFlow<CameraZoomState> = CameraPreviewHub.zoomState
 
     val settings: StateFlow<RecorderSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), RecorderSettings())
@@ -64,7 +66,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val encoderReport: StateFlow<EncoderCapabilityReport?> = _encoderReport.asStateFlow()
 
     init {
-        // Keep cold start fast: restore persisted capture mode & lens, scan folders & codecs on IO
         viewModelScope.launch(Dispatchers.IO) {
             val snap = settingsRepo.getSnapshot()
             _selectedLens.value = snap.cameraLens
@@ -77,7 +78,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _encoderReport.value = runCatching { CodecCapabilityInspector.inspect() }.getOrNull()
         }
 
-        // Keep selected mode & lens synchronized whenever background service transitions modes or flips lens
         viewModelScope.launch {
             liveRecordingState.collect { st ->
                 if (st.isRecording) {
@@ -120,9 +120,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CameraLensPreference.BACK
         }
         _selectedLens.value = next
+        CameraPreviewHub.resetZoomToDefault()
         viewModelScope.launch { settingsRepo.setCameraLens(next) }
         if (liveRecordingState.value.isRecording) {
             EvidenceRecordingService.switchCameraLens(getApplication(), next)
+        }
+    }
+
+    fun setZoomRatio(zoom: Float) {
+        val clamped = CameraPreviewHub.setZoomRatio(zoom)
+        if (liveRecordingState.value.isRecording && liveRecordingState.value.captureMode.usesCamera) {
+            EvidenceRecordingService.setLiveZoomRatio(getApplication(), clamped)
         }
     }
 
@@ -132,7 +140,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             settingsRepo.setLastCaptureMode(mode)
             if (mode.usesCamera) {
-                // Deterministically release standby preview camera before service opens Camera2
                 CameraPreviewHub.prepareForRecordingStartSync()
             }
             EvidenceRecordingService.startRecording(getApplication(), mode, lens)
@@ -193,11 +200,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteRecordings(items: List<RecordedFileItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val deleted = recordingsRepo.deleteRecordings(items)
+            _uiMessage.value = if (deleted == 1) "Deleted 1 recording" else "Deleted $deleted recordings"
+        }
+    }
+
     fun buildDeviceDebugInfoText(): String {
         val enc = _encoderReport.value
         val curSettings = settings.value
         return buildString {
-            appendLine("App: ${AppBranding.APP_FULL_NAME} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+            appendLine("App: ${AppBranding.APP_FULL_NAME} v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} • ${BuildConfig.DIST_CHANNEL})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("Storage: ${recordingsRepo.storageResolver.readableFolderPath(curSettings)}")
@@ -219,5 +234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setFloatingButtonSizeDp(dp: Int) { viewModelScope.launch { settingsRepo.setFloatingButtonSizeDp(dp) } }
     fun setFloatingButtonAnimated(animated: Boolean) { viewModelScope.launch { settingsRepo.setFloatingButtonAnimated(animated) } }
     fun dismissOnboarding() { viewModelScope.launch { settingsRepo.setOnboardingDismissed(true) } }
-    fun markCorePermissionsRequested() { viewModelScope.launch { settingsRepo.setCorePermissionsRequestedOnce(true) } }
+    fun markPermissionsRequested(permissions: Collection<String>) {
+        viewModelScope.launch { settingsRepo.markPermissionsRequested(permissions) }
+    }
 }

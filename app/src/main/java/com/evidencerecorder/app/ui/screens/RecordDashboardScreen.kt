@@ -30,6 +30,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,6 +105,7 @@ import com.evidencerecorder.app.config.CameraLensPreference
 import com.evidencerecorder.app.config.VideoCodecPreference
 import com.evidencerecorder.app.config.VideoQualityProfile
 import com.evidencerecorder.app.recording.CameraPreviewHub
+import com.evidencerecorder.app.recording.CameraZoomState
 import com.evidencerecorder.app.recording.CaptureMode
 import com.evidencerecorder.app.recording.DeviceOrientationTracker
 import com.evidencerecorder.app.recording.PreviewBufferMetrics
@@ -135,6 +138,7 @@ fun RecordDashboardScreen(
     val selectedLens by viewModel.selectedLens.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val previewMetrics by CameraPreviewHub.bufferMetrics.collectAsStateWithLifecycle()
+    val zoomState by viewModel.zoomState.collectAsStateWithLifecycle()
 
     val colors = MaterialTheme.colorScheme
     val semantics = AppTheme.semanticColors
@@ -167,6 +171,15 @@ fun RecordDashboardScreen(
     var ringCursor by remember { mutableIntStateOf(0) }
     var waveformTick by remember { mutableIntStateOf(0) }
 
+    // Dedicated resilient timer loop independent of isResumed so live clock NEVER freezes at 00:00
+    LaunchedEffect(liveState.isRecording, liveState.sessionStartedElapsedMs) {
+        if (!liveState.isRecording) return@LaunchedEffect
+        while (true) {
+            nowElapsed = SystemClock.elapsedRealtime()
+            delay(250L)
+        }
+    }
+
     LaunchedEffect(liveState.isRecording, isPageActive, isResumed) {
         if (!liveState.isRecording) {
             ringSamples.fill(0f)
@@ -175,7 +188,6 @@ fun RecordDashboardScreen(
             return@LaunchedEffect
         }
         while (liveState.isRecording && isPageActive && isResumed) {
-            nowElapsed = SystemClock.elapsedRealtime()
             ringSamples[ringCursor] = liveState.audioLevelNormalized.coerceIn(0.06f, 1f)
             ringCursor = (ringCursor + 1) % ringSamples.size
             waveformTick++
@@ -357,6 +369,7 @@ fun RecordDashboardScreen(
                             lens = displayedLens,
                             videoProfile = activeVideoPreset,
                             codecBadge = settings.videoCodec.shortBadge,
+                            zoomState = zoomState,
                             isRecording = liveState.isRecording,
                             pulseAlpha = pulseAlpha,
                             sessionSec = sessionSec,
@@ -365,6 +378,7 @@ fun RecordDashboardScreen(
                             ringCursor = ringCursor,
                             waveformTick = waveformTick,
                             previewMetrics = previewMetrics,
+                            onZoomChange = { viewModel.setZoomRatio(it) },
                             onHidePreview = { viewModel.setLivePreviewVisibility(false) }
                         )
                     }
@@ -549,7 +563,7 @@ fun RecordDashboardScreen(
                         QualityPresetCard(
                             title = profile.title,
                             badge = profile.shortChip,
-                            detail = profile.subtitle,
+                            detail = profile.formattedSubtitle(settings.videoCodec, settings.audioProfile),
                             selected = settings.videoProfile == profile,
                             onClick = {
                                 viewModel.setVideoProfile(profile)
@@ -583,6 +597,7 @@ private fun LiveCameraPreviewCard(
     lens: CameraLensPreference,
     videoProfile: VideoQualityProfile,
     codecBadge: String,
+    zoomState: CameraZoomState,
     isRecording: Boolean,
     pulseAlpha: Float,
     sessionSec: Long,
@@ -591,6 +606,7 @@ private fun LiveCameraPreviewCard(
     ringCursor: Int,
     waveformTick: Int,
     previewMetrics: PreviewBufferMetrics,
+    onZoomChange: (Float) -> Unit,
     onHidePreview: () -> Unit
 ) {
     val context = LocalContext.current
@@ -628,6 +644,9 @@ private fun LiveCameraPreviewCard(
         colors.outlineVariant.copy(alpha = 0.7f)
     }
 
+    var currentZoomRef by remember { mutableStateOf(zoomState.currentZoom) }
+    LaunchedEffect(zoomState.currentZoom) { currentZoomRef = zoomState.currentZoom }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -635,6 +654,15 @@ private fun LiveCameraPreviewCard(
             .clip(RoundedCornerShape(26.dp))
             .background(Color(0xFF070B12))
             .border(borderWidth, borderColor, RoundedCornerShape(26.dp))
+            .pointerInput(zoomState.minZoom, zoomState.maxZoom) {
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    if (zoomChange != 1f) {
+                        val next = (currentZoomRef * zoomChange).coerceIn(zoomState.minZoom, zoomState.maxZoom)
+                        currentZoomRef = next
+                        onZoomChange(next)
+                    }
+                }
+            }
     ) {
         AndroidView(
             factory = { ctx ->
@@ -760,43 +788,118 @@ private fun LiveCameraPreviewCard(
             }
         }
 
-        // Bottom HUD Overlay inside viewfinder: Resolution/Codec + Live MB + Audio VU Meter
-        Surface(
-            color = Color.Black.copy(alpha = 0.62f),
-            shape = RoundedCornerShape(16.dp),
+        // Bottom HUD Column: Sleek Quick-Zoom Bar + Resolution/Codec/VU Strip
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isRecording) {
-                        "${videoProfile.shortChip} • ${formatBytesCompact(currentBytes)}"
-                    } else {
-                        "${videoProfile.shortChip} • $codecBadge"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
+            if (zoomState.maxZoom > 1.05f) {
+                val quickStops = remember(zoomState.minZoom, zoomState.maxZoom) {
+                    buildList {
+                        if (zoomState.minZoom <= 0.75f) add(0.6f.coerceAtLeast(zoomState.minZoom))
+                        add(1f)
+                        if (zoomState.maxZoom >= 2f) add(2f)
+                        if (zoomState.maxZoom >= 4f) add(4f)
+                    }
+                }
+                Surface(
+                    color = Color.Black.copy(alpha = 0.56f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.border(
+                        0.8.dp,
+                        Color.White.copy(alpha = 0.22f),
+                        RoundedCornerShape(20.dp)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        quickStops.forEach { stop ->
+                            val isNear = kotlin.math.abs(zoomState.currentZoom - stop) < 0.15f
+                            val label = if (isNear && kotlin.math.abs(zoomState.currentZoom - stop) > 0.04f) {
+                                String.format(java.util.Locale.US, "%.1fx", zoomState.currentZoom)
+                            } else if (stop == stop.toInt().toFloat()) {
+                                "${stop.toInt()}x"
+                            } else {
+                                String.format(java.util.Locale.US, "%.1fx", stop)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isNear) Color.White else Color.Transparent)
+                                    .tactileClick { onZoomChange(stop) }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isNear) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isNear) Color.Black else Color.White
+                                )
+                            }
+                        }
+                        val matchesAnyStop = quickStops.any { kotlin.math.abs(zoomState.currentZoom - it) < 0.15f }
+                        if (!matchesAnyStop) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.primary)
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%.1fx", zoomState.currentZoom),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
-                CompactVuStrip(
-                    ringSamples = ringSamples,
-                    ringCursor = ringCursor,
-                    tick = waveformTick,
-                    isRecording = isRecording,
-                    activeColor = if (isRecording) semantics.recordRed else Color.White.copy(alpha = 0.4f),
+            Surface(
+                color = Color.Black.copy(alpha = 0.62f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
                     modifier = Modifier
-                        .width(74.dp)
-                        .height(18.dp)
-                )
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isRecording) {
+                            "${videoProfile.shortChip} • ${formatBytesCompact(currentBytes)}"
+                        } else {
+                            "${videoProfile.shortChip} • $codecBadge"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+
+                    CompactVuStrip(
+                        ringSamples = ringSamples,
+                        ringCursor = ringCursor,
+                        tick = waveformTick,
+                        isRecording = isRecording,
+                        activeColor = if (isRecording) semantics.recordRed else Color.White.copy(alpha = 0.4f),
+                        modifier = Modifier
+                            .width(74.dp)
+                            .height(18.dp)
+                    )
+                }
             }
         }
     }
@@ -921,15 +1024,13 @@ private fun StealthVideoStageCard(
                     color = colors.onBackground
                 )
 
-                Text(
-                    text = if (isRecording) {
-                        "${formatBytesCompact(currentBytes)} written • Screen-off ready"
-                    } else {
-                        "Camera sensor activates on Record without viewfinder drain"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isRecording) semantics.recordRed else colors.onSurfaceVariant
-                )
+                if (isRecording) {
+                    Text(
+                        text = formatBytesCompact(currentBytes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantics.recordRed
+                    )
+                }
 
                 MirroredWaveformCanvas(
                     ringSamples = ringSamples,
