@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/sitemap.xml

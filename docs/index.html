@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BGAV: Background Video Recorder (BGAV Rec) — 100% Offline Android Recorder</title>
+  <meta name="description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads. Open-source (GPLv3), zero internet permission, crash-safe HEVC 4K &amp; audio capture for Android." />
+  <meta name="keywords" content="BGAV, BGAV Rec, background video recorder, offline audio recorder, screen-off video recorder, open source android recorder, F-Droid video recorder, zero internet camera app, HEVC recorder" />
+  <meta name="author" content="Jinsu J (@jinsu-2005)" />
+  <meta name="theme-color" content="#080B12" />
+  <link rel="canonical" href="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/" />
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="BGAV: Background Video Recorder (BGAV Rec) — Free, Offline, Open Source" />
+  <meta property="og:description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads. 100% offline Android app with zero internet permission." />
+  <meta property="og:url" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="BGAV: Background Video Recorder (BGAV Rec)" />
+  <meta name="twitter:description" content="Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads." />
+
+  <!-- Structured Data (JSON-LD) for Google Search Rich Snippets -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "BGAV: Background Video Recorder",
+    "alternateName": "BGAV Rec",
+    "operatingSystem": "Android 10+",
+    "applicationCategory": "MultimediaApplication",
+    "softwareVersion": "2.0",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+    "description": "Offline background audio & video recorder. Screen-off, smart voice, zero ads.",
+    "url": "https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/",
+    "downloadUrl": "https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest",
+    "author": {
+      "@type": "Person",
+      "name": "Jinsu J",
+      "url": "https://github.com/jinsu-2005"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-glow glow-1" aria-hidden="true"></div>
+  <div class="ambient-glow glow-2" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <svg class="brand-icon" viewBox="0 0 108 108" width="38" height="38" aria-hidden="true">
+          <rect width="108" height="108" rx="28" fill="#080D18" />
+          <circle cx="54" cy="54" r="34" fill="#182848" />
+          <circle cx="54" cy="54" r="26" fill="#E2E8F0" />
+          <circle cx="54" cy="54" r="21" fill="#0B1120" />
+          <path d="M41.5,45.5 A14.5,14.5 0 0,1 57.5,39.8" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round" fill="none" />
+          <path d="M34.5,50 V58 M73.5,50 V58" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round" />
+          <circle cx="54" cy="54" r="8.8" fill="#EF4444" />
+          <circle cx="71.5" cy="35.5" r="2.6" fill="#22C55E" />
+        </svg>
+        <span class="brand-name">BGAV Rec</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#storage">Compression</a>
+        <a href="#channels">Download</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" class="btn-outline-sm" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <div class="pill-badge">
+        <span class="dot-green"></span>
+        <span>v2.0 • 100% Offline • Zero Internet Permission • GPLv3 Open Source</span>
+      </div>
+      <h1>BGAV: Background Video<br /><span class="gradient-text">&amp; Audio Recorder</span></h1>
+      <p class="hero-subtitle">
+        Offline background audio &amp; video recorder. Screen-off, smart voice, zero ads.
+        Engineered natively in Kotlin for crash-safe capture, crisp hardware HEVC compression, and total on-device privacy.
+      </p>
+
+      <div class="hero-actions">
+        <a id="direct-apk-btn" href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest" class="btn-primary">
+          <span id="direct-apk-label">Download BGAV Rec v2.0 APK</span>
+        </a>
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" class="btn-glass" target="_blank" rel="noopener">
+          View Source on GitHub
+        </a>
+      </div>
+
+      <p class="hero-meta" id="release-meta">
+        Android 10+ (API 29–37) • Package <code>io.github.jinsu2005.bgav</code> • Zero Trackers • Free Forever
+      </p>
+
+      <div class="trust-strip glass-card">
+        <div class="trust-item">
+          <strong>0 KB</strong>
+          <span>Network Traffic</span>
+        </div>
+        <div class="trust-divider"></div>
+        <div class="trust-item">
+          <strong>2 sec</strong>
+          <span>Crash-Safe Fragments</span>
+        </div>
+        <div class="trust-divider"></div>
+        <div class="trust-item">
+          <strong>4K HEVC</strong>
+          <span>Hardware Encoding</span>
+        </div>
+        <div class="trust-divider"></div>
+        <div class="trust-item">
+          <strong>GPLv3</strong>
+          <span>Auditable Open Source</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section container">
+      <div class="section-head">
+        <h2>Built for Real-World Reliability</h2>
+        <p>Every detail tuned for low battery drain, low heat, instant launch, and smooth 120Hz Material You ergonomics.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="glass-card feature-card">
+          <div class="icon-chip">🔒</div>
+          <h3>Zero Internet Permission</h3>
+          <p><code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code> are stripped at compile time. Android itself enforces that your clips never leave your phone.</p>
+        </article>
+        <article class="glass-card feature-card">
+          <div class="icon-chip">🎬</div>
+          <h3>Crash-Resilient 2-Second MP4</h3>
+          <p>Streams directly into playable date-organized <code>.mp4</code> and <code>.m4a</code> files with instant duration headers and upright orientation metadata.</p>
+        </article>
+        <article class="glass-card feature-card">
+          <div class="icon-chip">🔍</div>
+          <h3>Pinch Zoom &amp; Instant Preview Toggle</h3>
+          <p>Zoom smoothly before or during recording, flip Rear &amp; Front lenses in 3D, or hide the viewfinder while hardware video continues recording.</p>
+        </article>
+        <article class="glass-card feature-card">
+          <div class="icon-chip">📁</div>
+          <h3>Smart Files &amp; Custom Save Folder</h3>
+          <p>Saves to <code>BGAV Recorder/&lt;Date&gt;/Audio &amp; Video</code> by default — or pick any custom folder. Long-press to select all, batch share, rename, or delete.</p>
+        </article>
+        <article class="glass-card feature-card">
+          <div class="icon-chip">🎛️</div>
+          <h3>Compact App-Icon Floating Widget</h3>
+          <p>Optional overlay widget resizable from a tiny <code>28 dp</code> icon up to <code>72 dp</code>, with edge-snap, idle auto-dim, and live timer pill.</p>
+        </article>
+        <article class="glass-card feature-card">
+          <div class="icon-chip">🎨</div>
+          <h3>Glassmorphic Material You UI</h3>
+          <p>Adapts to System, Light, Dark, and Android wallpaper colors with a translucent bottom pill dock and zero cluttered captions.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="storage" class="section container">
+      <div class="section-head">
+        <h2>Exact Storage &amp; Compression Efficiency</h2>
+        <p>Hardware HEVC (H.265) Main Profile saves ~30% storage over H.264 while keeping phone temperatures cool.</p>
+      </div>
+      <div class="glass-card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Preset</th>
+              <th>Resolution / Rate</th>
+              <th>HEVC (H.265) + 96k Audio</th>
+              <th>H.264 (AVC) + 96k Audio</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Voice Saver Audio</td><td>16 kHz • 24 kbps Mono</td><td colspan="2">~11 MB / hr</td></tr>
+            <tr><td>High Clarity Audio</td><td>48 kHz • 96 kbps Mono</td><td colspan="2">~43 MB / hr</td></tr>
+            <tr><td>Studio HD Audio</td><td>48 kHz • 160 kbps Stereo</td><td colspan="2">~72 MB / hr</td></tr>
+            <tr><td>480p Endurance</td><td>854×480 • 8 fps</td><td>~133 MB / hr</td><td>~169 MB / hr</td></tr>
+            <tr><td>720p Pocket</td><td>1280×720 • 8 fps</td><td>~205 MB / hr</td><td>~277 MB / hr</td></tr>
+            <tr><td>720p Smooth</td><td>1280×720 • 30 fps</td><td>~583 MB / hr</td><td>~853 MB / hr</td></tr>
+            <tr><td>1080p Full HD</td><td>1920×1080 • 30 fps</td><td>~1.17 GB / hr</td><td>~1.66 GB / hr</td></tr>
+            <tr><td>1080p 60fps</td><td>1920×1080 • 60 fps</td><td>~2.07 GB / hr</td><td>~2.92 GB / hr</td></tr>
+            <tr><td>4K Ultra HD</td><td>3840×2160 • 30 fps</td><td>~4.32 GB / hr</td><td>~6.12 GB / hr</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="channels" class="section container">
+      <div class="section-head">
+        <h2>Choose Your Release Channel</h2>
+        <p>Three clean build channels tailored to each platform's security and update model — all 100% free and offline.</p>
+      </div>
+      <div class="channel-grid">
+        <div class="glass-card channel-card">
+          <h3>GitHub Releases</h3>
+          <p>Fastest updates directly from CI with full root <code>BGAV Recorder</code> folder access and SHA-256 checksums.</p>
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest" class="btn-primary-sm" target="_blank" rel="noopener">Get GitHub APK</a>
+        </div>
+        <div class="glass-card channel-card">
+          <h3>F-Droid (FOSS)</h3>
+          <p>Compiled independently from unmodified source tags by F-Droid servers with reproducible build verification and zero proprietary blobs.</p>
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/docs/FDROID_PUBLISHING_GUIDE.md" class="btn-glass-sm" target="_blank" rel="noopener">F-Droid Metadata</a>
+        </div>
+        <div class="glass-card channel-card">
+          <h3>Google Play Store</h3>
+          <p>Play-policy compliant build using zero-permission <code>Documents/BGAV Recorder</code> + custom SAF folder picker.</p>
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases" class="btn-glass-sm" target="_blank" rel="noopener">Play Release Info</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section container">
+      <div class="section-head">
+        <h2>Frequently Asked Questions</h2>
+      </div>
+      <div class="faq-list">
+        <details class="glass-card faq-item" open>
+          <summary>Does BGAV Rec ever connect to the internet or show ads?</summary>
+          <p>Never. Both <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code> are forcibly stripped from the compiled Android manifest across all three release channels, verified automatically by CI on every commit.</p>
+        </details>
+        <details class="glass-card faq-item">
+          <summary>What happens if my phone battery dies mid-recording?</summary>
+          <p>BGAV streams 2-second fragmented MP4 blocks directly to storage and automatically reserves 300 MB so recordings save cleanly right up to the last completed fragment.</p>
+        </details>
+        <details class="glass-card faq-item">
+          <summary>How is the GitHub APK different from the F-Droid build?</summary>
+          <p>GitHub APKs are built and signed via GitHub Releases with an in-app link to GitHub updates. F-Droid builds are compiled cleanly from our Git tags on F-Droid's servers and updated automatically through the F-Droid client.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        Made with <span class="heart" aria-label="love">♥</span> by
+        <a href="https://github.com/jinsu-2005" target="_blank" rel="noopener"><strong>Jinsu J (@jinsu-2005)</strong></a>
+      </p>
+      <p class="footer-legal">
+        Licensed under <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a> •
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/NOTICE" target="_blank" rel="noopener">Attribution Notice</a> •
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/TRADEMARK.md" target="_blank" rel="noopener">Trademark Policy</a> •
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute</a>
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    // Dynamically resolve the latest GitHub Release direct APK link for one-click downloads
+    fetch("https://api.github.com/repos/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (!rel || !Array.isArray(rel.assets)) return;
+        var apk = rel.assets.find(function (a) { return a.name && a.name.indexOf("github") !== -1 && a.name.endsWith(".apk"); })
+          || rel.assets.find(function (a) { return a.name && a.name.endsWith(".apk"); });
+        if (apk && apk.browser_download_url) {
+          var btn = document.getElementById("direct-apk-btn");
+          var lbl = document.getElementById("direct-apk-label");
+          btn.href = apk.browser_download_url;
+          lbl.textContent = "Download BGAV Rec " + (rel.tag_name || "Latest") + " APK";
+        }
+      })
+      .catch(function () { /* Fallback gracefully to /releases/latest */ });
+  </script>
+</body>
+</html>

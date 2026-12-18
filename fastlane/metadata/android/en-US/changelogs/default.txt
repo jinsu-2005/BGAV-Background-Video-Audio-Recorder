@@ -1,6 +1,6 @@
-• Fixed upright video playback rotation via Media3 Mp4OrientationData & tilt sensing
-• Fixed Video -> Stop -> Record mode persistence & Camera2 HAL synchronization
-• Added video frame preview thumbnails, resolution badges & fullscreen cinema player
-• Added custom save folder picker with 1-tap reset to default BGAV Recorder path
-• Redesigned 3-tab floating dock, dropdown quality settings & guided permissions setup
-• Added GPL-3.0-or-later license, creator credits, trademark policy & FOSS/Play flavors
+• Fixed 00:00 clip durations via instant in-place MP4 header patching
+• Fixed true 1920x1080 Full HD capture & added smooth pinch + quick-chip video zoom
+• Added multi-select, Select All, batch share/delete & modern Rename sheet in Files
+• Upgraded floating widget to BGAV app icon with compact 28-72 dp mini sizes
+• Redesigned glassmorphic bottom dock, smooth Settings, calm notification & dedicated About screen
+• Added 3 release channels (GitHub, F-Droid, Google Play) & automatic release workflow
