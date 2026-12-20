@@ -104,7 +104,7 @@ jobs:
           SourceCode: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder
           IssueTracker: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues
           Changelog: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases
-          AutoName: BGAV: Background Video Recorder
+          AutoName: 'BGAV: Background Video Recorder'
           EOF
 
           # Write config.yml securely without printing passwords
