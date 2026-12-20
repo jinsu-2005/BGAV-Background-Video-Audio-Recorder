@@ -1,38 +1,29 @@
 # Publishing & Maintaining BGAV Rec on F-Droid, GitHub & Google Play
 
-## 1. Release Channel Differences (`github` vs `fdroid` vs `playstore`)
+## 1. Live Official Self-Hosted F-Droid Repository (Active Now)
 
-| Aspect | **GitHub Release (`github`)** | **F-Droid (`fdroid`)** | **Google Play (`playstore`)** |
+BGAV Rec publishes an **official, cryptographically signed F-Droid repository** directly on GitHub Pages via `.github/workflows/pages.yml` (`fdroidserver` generating signed `index-v2.json`, `entry.jar`, and `index-v1.jar` on every release):
+
+- **Repo URL**: `https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo`
+- **SHA-256 Signing Fingerprint**: `E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC`
+- **1-Tap Client Deep Link**: `fdroidrepos://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo?fingerprint=E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC`
+- **Supported Clients**: Official F-Droid app, Droid-ify, Neo Store.
+- **Auto-Updates**: Triggered automatically on every published GitHub Release (`v2.0`, `v2.1`, ...), pulling up to the latest 3 signed `BGAV-Rec-*-github.apk` releases plus Fastlane icons, descriptions, changelogs, and screenshots.
+
+---
+
+## 2. Release Channel Differences (`github` vs `fdroid` vs `playstore`)
+
+| Aspect | **GitHub + Official F-Droid Repo (`github`)** | **Main `f-droid.org` (`fdroid`)** | **Google Play (`playstore`)** |
 | :--- | :--- | :--- | :--- |
-| **Who Compiles & Signs** | Built & signed by `@jinsu-2005` / GitHub Actions | Compiled cleanly from source tags on F-Droid servers (signed by F-Droid or Reproducible Build verified) | Built as `.aab`, signed via Play App Signing |
-| **How Users Get Updates** | GitHub Releases (or Obtainium) | Automatically via the F-Droid client | Automatically via Google Play Store |
-| **About -> Updates Row** | Direct link to GitHub Releases & Changelog | Shows *"App updates managed by F-Droid"* + GitHub Changelog link | Shows *"App updates managed by Google Play"* + GitHub Release Notes link |
-| **Storage Access** | Direct `/storage/emulated/0/BGAV Recorder/` (`MANAGE_EXTERNAL_STORAGE`) + SAF custom folder | Direct `/storage/emulated/0/BGAV Recorder/` (`MANAGE_EXTERNAL_STORAGE`) + SAF custom folder | Zero-permission `Documents / BGAV Recorder/` + SAF custom folder (`MANAGE_EXTERNAL_STORAGE` stripped!) |
+| **Who Compiles & Signs** | Built & signed by `@jinsu-2005` / GitHub Actions | Compiled from source tags on F-Droid servers | Built as `.aab`, signed via Play App Signing |
+| **How Users Get Updates** | Official BGAV F-Droid Repo, GitHub Releases, or Obtainium | Main F-Droid catalog (once eligible) | Google Play Store |
+| **Storage Access** | Direct `/storage/emulated/0/BGAV Recorder/` + SAF custom folder | Direct `/storage/emulated/0/BGAV Recorder/` + SAF custom folder | Zero-permission `Documents / BGAV Recorder/` + SAF custom folder |
 | **Network Permissions** | **Zero** (`INTERNET` stripped) | **Zero** (`INTERNET` stripped) | **Zero** (`INTERNET` stripped) |
 
 ---
 
-## 2. How F-Droid Connects to GitHub & Auto-Updates
+## 3. Main `f-droid.org` & IzzyOnDroid Status
 
-F-Droid does **not** copy APKs from GitHub Releases directly:
-1. F-Droid's automated `checkupdates` bot polls your GitHub repo (`https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder.git`) for new Git tags matching `^v[0-9]+\.[0-9]+$` (e.g. `v2.0`, `v2.1`) and reads exact versions from `gradle/libs.versions.toml` via `UpdateCheckData`.
-2. When you push a new tag (after bumping `appVersionName` and `appVersionCode` in `gradle/libs.versions.toml` and adding `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`), F-Droid checks out that tag, compiles `./gradlew assembleFdroidRelease` in a clean Debian VM (with zero proprietary Google blobs and `dependenciesInfo` omitted), and publishes the update automatically to all F-Droid users.
-3. Because F-Droid signs with its own key (unless Reproducible Builds `Binaries:` is enabled with your release keystore), users should stay on whichever single store channel they installed from. Run `fdroid lint io.github.jinsu2005.bgav` in your `fdroiddata` fork before opening the MR to verify metadata hygiene.
-
----
-
-## 3. Step-by-Step First-Time F-Droid Submission
-
-1. **Push `main` and tag `v2.0` to GitHub**:
-   ```powershell
-   git push -u origin main
-   git push origin v2.0
-   ```
-2. **Fork `fdroiddata` on GitLab**:
-   - Visit `https://gitlab.com/fdroid/fdroiddata` and fork the repository.
-3. **Add BGAV's metadata recipe**:
-   - Copy `docs/fdroid/io.github.jinsu2005.bgav.yml` into `metadata/io.github.jinsu2005.bgav.yml` in your `fdroiddata` fork.
-4. **Open a Merge Request (`New App: BGAV: Background Video Recorder`)**:
-   - Reference `LICENSE` (`GPL-3.0-or-later`), `TRADEMARK.md` (which explicitly grants F-Droid permission to publish unmodified builds under the BGAV name & logo), and our `fastlane/metadata/android/en-US/` store listing (which F-Droid automatically imports for app description & changelogs!).
-5. **Enable GitHub Pages for the Website**:
-   - On GitHub -> **Settings -> Pages -> Source**, select **GitHub Actions** so `.github/workflows/pages.yml` publishes `docs/` live to `https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/`.
+- **Main `f-droid.org` (`fdroid/fdroiddata` MR `!62925`)**: Main F-Droid's Inclusion Policy requires new apps to have **at least 6 months of active public maintenance** (or an established user base). Once BGAV Rec meets the 6-month public track record, re-submit `docs/fdroid/io.github.jinsu2005.bgav.yml` using `fdroiddata`'s exact unaltered `Default.md` MR template (with full 40-char commit SHA, embedded screenshots, narrow category, and Reproducible Builds `Binaries:` pointing to the signed GitHub Release APK).
+- **IzzyOnDroid Partner Repo**: Optional additional F-Droid catalog submission via `https://codeberg.org/IzzyOnDroid/repodata/issues` (indexes signed GitHub Releases APKs under 30 MB with Fastlane metadata).

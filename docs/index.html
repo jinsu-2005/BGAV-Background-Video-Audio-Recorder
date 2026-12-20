@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BGAV Rec — Private Offline Audio &amp; Video Recorder for Android</title>
-  <meta name="description" content="Free Android audio and video recorder. Works with the screen off, completely offline, with zero ads." />
+  <meta name="description"
+    content="Free Android audio and video recorder. Works with the screen off, completely offline, with zero ads." />
   <meta name="author" content="Jinsu J" />
   <meta name="theme-color" content="#070A11" id="meta-theme-color" />
   <link rel="icon" type="image/png" href="assets/icon-512.png" />
@@ -13,13 +15,17 @@
   <!-- Open Graph / Social Share -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="BGAV Rec — Record Quietly. Keep It Private." />
-  <meta property="og:description" content="Free Android audio and video recorder. Works with the screen off, completely offline, zero ads." />
+  <meta property="og:description"
+    content="Free Android audio and video recorder. Works with the screen off, completely offline, zero ads." />
   <meta property="og:url" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/" />
-  <meta property="og:image" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
+  <meta property="og:image"
+    content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="BGAV Rec — Private Offline Recorder for Android" />
-  <meta name="twitter:description" content="Free Android audio and video recorder. Screen-off ready, completely offline, zero ads." />
-  <meta name="twitter:image" content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
+  <meta name="twitter:description"
+    content="Free Android audio and video recorder. Screen-off ready, completely offline, zero ads." />
+  <meta name="twitter:image"
+    content="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/assets/og-banner.png" />
 
   <script>
     (function () {
@@ -28,11 +34,12 @@
         if (saved === "light" || saved === "dark") {
           document.documentElement.setAttribute("data-theme", saved);
         }
-      } catch (_) {}
+      } catch (_) { }
     })();
   </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
   <header class="navbar">
     <div class="container nav-inner">
@@ -44,22 +51,29 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#screenshots">Screens</a>
         <a href="#features">Features</a>
+        <a href="#fdroid">F-Droid</a>
         <a href="#faq">FAQ</a>
       </nav>
 
       <div class="nav-actions">
-        <button type="button" id="site-theme-toggle" class="theme-toggle-btn" aria-label="Switch color theme" title="Switch Light or Dark theme">
-          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="site-theme-toggle" class="theme-toggle-btn" aria-label="Switch color theme"
+          title="Switch Light or Dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            <path
+              d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41">
+            </path>
           </svg>
-          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
           </svg>
           <span id="site-theme-label">Light</span>
         </button>
 
-        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk" class="btn-nav-download js-apk-link">
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk"
+          class="btn-nav-download js-apk-link">
           Download
         </a>
       </div>
@@ -73,11 +87,14 @@
         <div class="hero-copy">
           <h1>Record quietly.<br><span class="accent-text">Keep it private.</span></h1>
           <p class="hero-sub">
-            Free Android audio and video recorder. Works with the screen off, completely offline, with zero ads.
+            Free Android audio and video recorder. Works with the screen off and background, completely offline, with
+            zero ads.
           </p>
           <div class="hero-cta-row">
-            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk" class="btn-primary js-apk-link">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk"
+              class="btn-primary js-apk-link">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -90,7 +107,8 @@
 
         <div class="hero-visual">
           <div class="hero-stage">
-            <img id="hero-preview-img" src="assets/screenshots/dark/1-record.png" alt="BGAV Rec app preview" width="900" height="1600" />
+            <img id="hero-preview-img" src="assets/screenshots/dark/1-record.png" alt="BGAV Rec app preview" width="900"
+              height="1600" />
           </div>
         </div>
       </div>
@@ -152,7 +170,8 @@
       <div class="gallery-more-row">
         <button type="button" id="gallery-more-btn" class="btn-more" aria-expanded="false">
           <span id="gallery-more-label">View more screens</span>
-          <svg class="chevron-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="chevron-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
           </svg>
         </button>
@@ -169,7 +188,8 @@
       <div class="feature-bento">
         <article class="bento-card bento-accent">
           <div class="feature-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
             </svg>
           </div>
@@ -179,19 +199,22 @@
 
         <article class="bento-card">
           <div class="feature-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
               <polyline points="17 21 17 13 7 13 7 21"></polyline>
               <polyline points="7 3 7 8 15 8"></polyline>
             </svg>
           </div>
           <h3>Never lose a recording</h3>
-          <p>Clips save continuously and alert you before storage runs low, staying playable even if your phone turns off.</p>
+          <p>Clips save continuously and alert you before storage runs low, staying playable even if your phone turns
+            off.</p>
         </article>
 
         <article class="bento-card">
           <div class="feature-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
             </svg>
           </div>
@@ -201,7 +224,8 @@
 
         <article class="bento-card bento-accent">
           <div class="feature-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"></circle>
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
@@ -220,8 +244,10 @@
           <p id="download-meta">BGAV Rec v2.0 &bull; Android 10 or newer &bull; 4.3 MB &bull; Free forever</p>
         </div>
         <div class="download-actions">
-          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk" class="btn-primary js-apk-link">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk"
+            class="btn-primary js-apk-link">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -229,10 +255,42 @@
             <span class="js-apk-cta-text">Download Free</span>
           </a>
           <div class="download-sub-links">
-            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases" target="_blank" rel="noopener">What's new</a>
+            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases" target="_blank"
+              rel="noopener">What's new</a>
             <span aria-hidden="true">&middot;</span>
-            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" target="_blank" rel="noopener">Source code</a>
+            <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" target="_blank"
+              rel="noopener">Source code</a>
           </div>
+        </div>
+      </div>
+
+      <div id="fdroid" class="fdroid-panel">
+        <div class="fdroid-copy">
+          <span class="fdroid-badge">Official F-Droid Repo</span>
+          <h3>Get automatic updates in F-Droid</h3>
+          <p>Works with F-Droid, Droid-ify, and Neo Store. Tap below on your phone or scan the QR code.</p>
+          <div class="fdroid-actions">
+            <a href="fdroidrepos://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo?fingerprint=E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC"
+              class="btn-fdroid">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+              <span>Add to F-Droid</span>
+            </a>
+            <button type="button" id="copy-fdroid-btn" class="btn-secondary btn-copy-repo"
+              data-repo-url="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo?fingerprint=E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC">
+              Copy Repo Link
+            </button>
+          </div>
+        </div>
+
+        <div class="fdroid-qr-box">
+          <div class="fdroid-qr-frame">
+            <img src="assets/fdroid-qr.svg" alt="Scan in F-Droid to add BGAV Rec repository" width="112" height="112"
+              loading="lazy" />
+          </div>
+          <span>Scan in F-Droid</span>
         </div>
       </div>
     </section>
@@ -253,7 +311,13 @@
         </details>
         <details class="faq-row">
           <summary>How do I install it after downloading?</summary>
-          <p>Open the downloaded file on your Android phone, allow installs from your browser if prompted, and tap Install.</p>
+          <p>Open the downloaded file on your Android phone, allow installs from your browser if prompted, and tap
+            Install.</p>
+        </details>
+        <details class="faq-row">
+          <summary>How do I get automatic updates?</summary>
+          <p>Tap <strong>Add to F-Droid</strong> above (works in F-Droid, Droid-ify, and Neo Store) so new versions
+            appear automatically as soon as they release.</p>
         </details>
       </div>
     </section>
@@ -266,9 +330,12 @@
         <a href="https://github.com/jinsu-2005" target="_blank" rel="noopener">Jinsu J</a>
       </p>
       <div class="footer-links">
-        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues" target="_blank" rel="noopener">Report a Problem</a>
-        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder" target="_blank"
+          rel="noopener">GitHub</a>
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues" target="_blank"
+          rel="noopener">Report a Problem</a>
+        <a href="https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/blob/main/LICENSE" target="_blank"
+          rel="noopener">License</a>
       </div>
     </div>
   </footer>
@@ -283,4 +350,5 @@
 
   <script src="app.js"></script>
 </body>
+
 </html>
