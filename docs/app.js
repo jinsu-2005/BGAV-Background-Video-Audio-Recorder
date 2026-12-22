@@ -157,28 +157,6 @@
     });
   }
 
-  var copyFdroidBtn = document.getElementById("copy-fdroid-btn");
-  if (copyFdroidBtn) {
-    copyFdroidBtn.addEventListener("click", function () {
-      var repoUrl = copyFdroidBtn.getAttribute("data-repo-url");
-      if (!repoUrl) return;
-      var showCopied = function () {
-        var orig = "Copy Repo Link";
-        copyFdroidBtn.textContent = "Copied!";
-        window.setTimeout(function () {
-          copyFdroidBtn.textContent = orig;
-        }, 2000);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(repoUrl).then(showCopied).catch(function () {
-          window.prompt("Copy F-Droid repo link:", repoUrl);
-        });
-      } else {
-        window.prompt("Copy F-Droid repo link:", repoUrl);
-      }
-    });
-  }
-
   if (lbClose) lbClose.addEventListener("click", closeLightbox);
   if (lbPrev) lbPrev.addEventListener("click", function () { openLightbox(lightboxIndex - 1); });
   if (lbNext) lbNext.addEventListener("click", function () { openLightbox(lightboxIndex + 1); });

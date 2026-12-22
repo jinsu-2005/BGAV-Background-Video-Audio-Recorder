@@ -10,7 +10,6 @@
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/)
 
 [🌐 **Official Website**](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/) •
-[📱 **Add to F-Droid**](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/#fdroid) •
 [⬇️ **Direct Signed v2.0 APK**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/download/v2.0/BGAV-Rec-v2.0-github.apk) •
 [📦 **GitHub Releases**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases/latest) •
 [🐛 **Report an Issue**](https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues) •
@@ -58,26 +57,13 @@
 
 ---
 
-## Download & F-Droid Repository
+## Download Channels
 
 | Channel | Best For | Build Flavor | Updates |
 | :--- | :--- | :--- | :--- |
-| **Official F-Droid Repo** | Automatic verified updates in **F-Droid**, **Droid-ify**, or **Neo Store** | `github` (signed) | Auto via [BGAV F-Droid Repo](https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/#fdroid) |
-| **GitHub Releases** | Fastest direct APK download + root `BGAV Recorder` folder | `github` (signed) | GitHub Releases / Obtainium |
+| **GitHub Releases** | Fastest direct signed APK download + root `BGAV Recorder` folder | `github` | GitHub Releases / Obtainium |
+| **F-Droid (Planned)** | Verified open-source build compiled from source ([Status & Guide](docs/FDROID_PUBLISHING_GUIDE.md)) | `fdroid` | F-Droid Client |
 | **Google Play Store** | Standard Play Store install (`Documents/BGAV Recorder` + custom folder) | `playstore` | Google Play |
-
-### Install via F-Droid (1-Tap or QR Code)
-1. Open **F-Droid**, **Droid-ify**, or **Neo Store** on your Android phone.
-2. Add the official signed repository URL (or scan the QR code below):
-   - **Repo URL**: `https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo`
-   - **SHA-256 Fingerprint**: `E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC`
-   - **1-Tap Link (Mobile)**: `fdroidrepos://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo?fingerprint=E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC`
-
-<p align="left">
-  <a href="https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/#fdroid">
-    <img src="docs/assets/fdroid-qr.svg" alt="Scan to add BGAV Rec Official F-Droid Repo" width="144" />
-  </a>
-</p>
 
 ---
 

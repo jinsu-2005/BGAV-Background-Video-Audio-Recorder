@@ -1,14 +1,11 @@
-name: Deploy BGAV Website & Official F-Droid Repo to GitHub Pages
+name: Deploy BGAV Website to GitHub Pages
 
 on:
   push:
     branches: ["main"]
     paths:
       - "docs/**"
-      - "fastlane/**"
       - ".github/workflows/pages.yml"
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -30,200 +27,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install fdroidserver & Android APK tools
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fdroidserver apksigner aapt python3-yaml
-          fdroid --version
-
-      - name: Build & Sign Official F-Droid Repository from GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BGAV_KEYSTORE_BASE64: ${{ secrets.BGAV_KEYSTORE_BASE64 }}
-          BGAV_KEYSTORE_PASSWORD: ${{ secrets.BGAV_KEYSTORE_PASSWORD }}
-          BGAV_KEY_ALIAS: ${{ secrets.BGAV_KEY_ALIAS }}
-          BGAV_KEY_PASSWORD: ${{ secrets.BGAV_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          FDROID_DIR="$RUNNER_TEMP/fdroid-build"
-          KEYSTORE_PATH="$RUNNER_TEMP/bgav-release.jks"
-          EXPECTED_FP="E628C4EF5099156550A1E184333ECDF1F1FDB83DB9EA1F3B7A8C4E8EFBD31AEC"
-
-          rm -rf "$FDROID_DIR"
-          mkdir -p "$FDROID_DIR/repo" "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US"
-
-          if [ -z "${BGAV_KEYSTORE_BASE64:-}" ]; then
-            echo "FATAL: BGAV_KEYSTORE_BASE64 secret is missing."
-            exit 1
-          fi
-
-          printf '%s' "$BGAV_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-          chmod 600 "$KEYSTORE_PATH"
-
-          echo "Fetching signed release APKs (latest 3 releases)..."
-          TAGS=$(gh release list --repo "${{ github.repository }}" --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')
-          for TAG in $TAGS; do
-            echo "Downloading signed APK from release $TAG..."
-            gh release download "$TAG" \
-              --repo "${{ github.repository }}" \
-              --pattern "BGAV-Rec-*-github.apk" \
-              --dir "$FDROID_DIR/repo" \
-              --clobber || true
-          done
-
-          APK_COUNT=$(find "$FDROID_DIR/repo" -maxdepth 1 -name "*.apk" | wc -l)
-          if [ "$APK_COUNT" -lt 1 ]; then
-            echo "FATAL: No signed BGAV-Rec-*-github.apk release assets found."
-            exit 1
-          fi
-          ls -lh "$FDROID_DIR/repo"/*.apk
-
-          # Stage repo icon and Fastlane metadata in fdroidserver's expected directory layout
-          cp fastlane/metadata/android/en-US/images/icon.png "$FDROID_DIR/icon.png"
-          cp fastlane/metadata/android/en-US/title.txt "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/"
-          cp fastlane/metadata/android/en-US/short_description.txt "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/"
-          cp fastlane/metadata/android/en-US/full_description.txt "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/"
-          cp -r fastlane/metadata/android/en-US/changelogs "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/"
-          cp fastlane/metadata/android/en-US/images/icon.png "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/icon.png"
-          cp fastlane/metadata/android/en-US/images/featureGraphic.png "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/featureGraphic.png"
-          cp -r fastlane/metadata/android/en-US/images/phoneScreenshots "$FDROID_DIR/metadata/io.github.jinsu2005.bgav/en-US/"
-
-          cat > "$FDROID_DIR/metadata/io.github.jinsu2005.bgav.yml" <<'EOF'
-          Categories:
-            - Multimedia
-          License: GPL-3.0-or-later
-          AuthorName: Jinsu J
-          AuthorEmail: jinsu.j2005@gmail.com
-          WebSite: https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/
-          SourceCode: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder
-          IssueTracker: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/issues
-          Changelog: https://github.com/jinsu-2005/BGAV-Background-Video-Audio-Recorder/releases
-          AutoName: 'BGAV: Background Video Recorder'
-          EOF
-
-          # Write config.yml securely without printing passwords
-          python3 - "$FDROID_DIR/config.yml" "$KEYSTORE_PATH" <<'PY'
-          import os, sys, yaml
-
-          cfg_path, ks_path = sys.argv[1], sys.argv[2]
-          cfg = {
-              "repo_url": "https://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo",
-              "repo_name": "BGAV Rec Official F-Droid Repo",
-              "repo_icon": "icon.png",
-              "repo_description": "Official F-Droid repository for BGAV Rec (BGAV: Background Video Recorder), signed and maintained by Jinsu J (@jinsu-2005).",
-              "archive_older": 0,
-              "keystore": ks_path,
-              "keystorepass": os.environ["BGAV_KEYSTORE_PASSWORD"],
-              "repo_keyalias": os.environ["BGAV_KEY_ALIAS"],
-              "keypass": os.environ["BGAV_KEY_PASSWORD"],
-          }
-          android_home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
-          if android_home and os.path.isdir(android_home):
-              cfg["sdk_path"] = android_home
-
-          with open(cfg_path, "w", encoding="utf-8") as f:
-              yaml.safe_dump(cfg, f, sort_keys=False)
-          os.chmod(cfg_path, 0o600)
-          PY
-
-          pushd "$FDROID_DIR" > /dev/null
-          fdroid update --verbose
-          popd > /dev/null
-
-          echo "Verifying generated F-Droid index files & cryptographic signature..."
-          test -f "$FDROID_DIR/repo/index-v2.json"
-          test -f "$FDROID_DIR/repo/entry.jar"
-          test -f "$FDROID_DIR/repo/index-v1.jar"
-
-          ACTUAL_FP=$(keytool -printcert -jarfile "$FDROID_DIR/repo/entry.jar" | awk '/SHA256:/ {gsub(/:/, "", $2); print toupper($2); exit}')
-          echo "Verified entry.jar SHA-256 fingerprint: $ACTUAL_FP"
-          if [ "$ACTUAL_FP" != "$EXPECTED_FP" ]; then
-            echo "FATAL: Signature fingerprint mismatch! Expected $EXPECTED_FP, got $ACTUAL_FP"
-            exit 1
-          fi
-
-          python3 - "$FDROID_DIR/repo/index-v2.json" <<'PY'
-          import json, sys
-          data = json.load(open(sys.argv[1], "r", encoding="utf-8"))
-          pkgs = data.get("packages", {})
-          assert "io.github.jinsu2005.bgav" in pkgs, "Package io.github.jinsu2005.bgav missing from index-v2.json!"
-          app = pkgs["io.github.jinsu2005.bgav"]
-          versions = app.get("versions", {})
-          assert len(versions) >= 1, "No APK versions found in index-v2.json!"
-          meta = app.get("metadata", {})
-          print("Verified index-v2.json -> name:", meta.get("name"), "| versions:", len(versions), "| screenshots:", list(meta.get("screenshots", {}).keys()))
-          PY
-
-          # Friendly landing page if someone opens /fdroid/repo/ directly in a web browser
-          LATEST_APK=$(basename "$(ls -t "$FDROID_DIR/repo"/BGAV-Rec-*-github.apk | head -n 1)")
-          cat > "$FDROID_DIR/repo/index.html" <<EOF
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>BGAV Rec — Official F-Droid Repository</title>
-            <meta name="color-scheme" content="dark light">
-            <style>
-              :root { --bg: #070A11; --card: #111827; --border: rgba(255,255,255,0.12); --text: #F8FAFC; --muted: #94A3B8; --accent: #22D3EE; --ink: #04131A; }
-              @media (prefers-color-scheme: light) {
-                :root { --bg: #F7F9FC; --card: #FFFFFF; --border: rgba(15,23,42,0.12); --text: #0F172A; --muted: #475569; --accent: #0284C7; --ink: #FFFFFF; }
-              }
-              * { box-sizing: border-box; margin: 0; padding: 0; }
-              body { min-height: 100vh; display: grid; place-items: center; padding: 24px; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-              main { max-width: 540px; width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px; text-align: center; }
-              h1 { font-size: 1.5rem; margin-bottom: 8px; }
-              p { color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin-bottom: 20px; }
-              .qr { display: inline-block; background: #fff; padding: 10px; border-radius: 14px; margin-bottom: 18px; }
-              .qr img { display: block; width: 164px; height: 164px; }
-              .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 18px; }
-              a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; text-decoration: none; border: 1px solid var(--border); color: var(--text); }
-              a.btn-primary { background: var(--accent); border-color: transparent; color: var(--ink); }
-              code { display: block; font-size: 0.72rem; word-break: break-all; color: var(--muted); background: rgba(127,127,127,0.1); padding: 10px 12px; border-radius: 10px; }
-            </style>
-          </head>
-          <body>
-            <main>
-              <h1>BGAV Rec Official F-Droid Repo</h1>
-              <p>Open this repository in F-Droid, Droid-ify, or Neo Store to install BGAV Rec and get automatic verified updates.</p>
-              <div class="qr"><img src="../../assets/fdroid-qr.svg" alt="Scan to add BGAV Rec F-Droid Repository"></div>
-              <div class="actions">
-                <a class="btn btn-primary" href="fdroidrepos://jinsu-2005.github.io/BGAV-Background-Video-Audio-Recorder/fdroid/repo?fingerprint=$EXPECTED_FP">Add to F-Droid</a>
-                <a class="btn" href="$LATEST_APK">Direct APK</a>
-                <a class="btn" href="../../#fdroid">Back to Website</a>
-              </div>
-              <code>SHA-256: $EXPECTED_FP</code>
-            </main>
-          </body>
-          </html>
-          EOF
-
-          # Assemble combined Pages artifact (_site = docs + generated signed fdroid/repo)
-          rm -rf _site
-          mkdir -p _site/fdroid/repo
-          cp -a docs/. _site/
-          cp -a "$FDROID_DIR/repo/." _site/fdroid/repo/
-          touch _site/.nojekyll
-
-      - name: Clean up temporary signing keystore & config
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/bgav-release.jks" "$RUNNER_TEMP/fdroid-build/config.yml"
-
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Upload static site & signed F-Droid repo
+      - name: Upload static docs site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "_site"
+          path: "docs"
 
       - name: Deploy to GitHub Pages
         id: deployment
